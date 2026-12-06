@@ -48,7 +48,7 @@ jobs:
       build: ${{ steps.target.outputs.build }}
       tag: ${{ steps.target.outputs.tag }}
       version: ${{ steps.target.outputs.version }}
-      ref: ${{ steps.push.outputs.ref }}
+      ref: ${{ steps.brand.outputs.ref }}
       clerk_publishable_key: ${{ steps.public_config.outputs.clerk_publishable_key }}
       clerk_jwt_template: ${{ steps.public_config.outputs.clerk_jwt_template }}
       clerk_cli_oauth_client_id: ${{ steps.public_config.outputs.clerk_cli_oauth_client_id }}
@@ -150,7 +150,7 @@ jobs:
         if: steps.target.outputs.build == 'true'
         uses: ./.github/actions/setup-ci-deps
         with:
-          install-args: --filter=t3... --filter=@t3tools/desktop... --filter=@t3tools/client-runtime... --filter=@t3tools/provider-grok... --filter=@t3tools/scripts...
+          install-args: --filter=t3... --filter=@t3tools/web... --filter=@t3tools/desktop... --filter=@t3tools/client-runtime... --filter=@t3tools/provider-grok... --filter=@t3tools/scripts...
 
       - name: Typecheck and test Grok Build (Legacy)
         if: steps.target.outputs.build == 'true'
@@ -183,6 +183,20 @@ jobs:
             echo "::warning::R3_SYNC_TOKEN is not set; pushing a merge that changes .github/workflows will fail."
           fi
           git push origin HEAD:main
+
+      # Branding lives only on this build commit, never on main, so upstream merges
+      # never conflict on it. The release tag keeps the commit after the branch moves.
+      - id: brand
+        name: Apply R3 branding on a build commit
+        if: steps.target.outputs.build == 'true'
+        env:
+          TAG: ${{ steps.target.outputs.tag }}
+        run: |
+          set -euo pipefail
+          node .github/r3/rebrand.mjs
+          git add -A
+          git commit --no-verify -q -m "chore: R3 Code branding for $TAG"
+          git push --force origin HEAD:refs/heads/r3-build
           echo "ref=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
   build_bundle:

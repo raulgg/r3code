@@ -9,9 +9,10 @@ Grok Build (Legacy) keeps the `grok` driver kind, so settings, threads, and `~/.
 `.github/workflows/r3-release.yml` checks hourly for a new upstream stable tag (`vX.Y.Z`). For each one it:
 
 1. merges the tag into `main` and checks that the fork's touchpoints survived the merge,
-2. builds macOS arm64, Windows x64, and Linux x64 AppImage desktop apps plus CLI archives with upstream's `release-desktop.yml` on GitHub-hosted runners,
-3. signs the macOS app with the fork's certificate (`.github/r3/resign-mac.sh`),
-4. publishes release `vX.Y.Z` on this repository, where the desktop app, CLI, and servers look for updates.
+2. applies R3 Code branding on a throwaway build commit (branch `r3-build`),
+3. builds macOS arm64, Windows x64, and Linux x64 AppImage desktop apps plus CLI archives from that commit with upstream's `release-desktop.yml` on GitHub-hosted runners,
+4. signs the macOS app with the fork's certificate (`.github/r3/resign-mac.sh`),
+5. publishes release `vX.Y.Z` on this repository, where the desktop app, CLI, and servers look for updates.
 
 A merge conflict or failed check stops the run before anything is built or pushed; GitHub emails the failure. Resolve it locally (below), push `main`, and run the workflow again (it also retries every hour).
 
@@ -23,9 +24,22 @@ Secrets on this repository:
 | `R3_SYNC_TOKEN`                                                  | Fine-grained PAT with Contents and Workflows write on this repository. `GITHUB_TOKEN` cannot push merges that change `.github/workflows`.                          |
 | `R3_APPLE_API_KEY`, `R3_APPLE_API_KEY_ID`, `R3_APPLE_API_ISSUER` | Optional. With a Developer ID certificate in `R3_MAC_CERT_P12`, the macOS app is also notarized.                                                                   |
 
-The certificate is self-signed, so the first macOS install needs `xattr -dr com.apple.quarantine "/Applications/T3 Code (Beta).app"`; updates after that install themselves. Windows shows a SmartScreen warning on first install.
+The certificate is self-signed, so the first macOS install needs `xattr -dr com.apple.quarantine "/Applications/R3 Code.app"`; updates after that install themselves. Windows shows a SmartScreen warning on first install.
 
 Upstream's own workflows are disabled on this repository; they need T3's runners and secrets.
+
+## Branding
+
+Release builds are named R3 Code and carry the R3 mark, as upstream's [TRADEMARK.md](TRADEMARK.md) asks of forks that distribute builds. `main` keeps upstream's T3 Code branding, so merges never conflict on it; `.github/r3/rebrand.mjs` applies the branding at build time:
+
+- replaces "T3 Code" with "R3 Code" in the web, desktop, and client-runtime source, re-keying the translation catalogs so other languages keep their translations,
+- replaces the T3 mark with the R3 mark (`.github/r3/brand-source/r3-mark.txt`, the same Montserrat Bold as upstream's mark),
+- drops "(Beta)" from the app name and names the installers `R3-Code-*`,
+- copies the rendered icons from `.github/r3/brand/` over `assets/prod/`.
+
+It fails the build when an upstream change moves one of its targets; update the script, not `main`. Server-authored messages, agent-facing text, T3 Connect, the `t3` CLI, and `t3code://` links keep T3's names. To see the branding locally, run `node .github/r3/rebrand.mjs` in a scratch worktree after `vp i`; don't commit the result.
+
+The icons in `.github/r3/brand/` are rendered from `.github/r3/brand-source/r3-app-icon.icon`. If upstream redesigns its icon, edit that project, run upstream's `vp run icons:export` against it, and export the macOS PNG from Icon Composer (macOS pre-Tahoe, Default, 1024pt, 1×).
 
 ## Syncing with upstream by hand
 

@@ -29,6 +29,7 @@ import { telemetryChannel } from "../config.ts";
 import * as ManagedLimits from "./managedLimits.ts";
 import * as ManagedProviders from "./managedProviders.ts";
 import * as ManagedSettings from "./managedSettings.ts";
+import { withR3Locks } from "./r3ManagedSettings.ts";
 
 export class ManagedPolicy extends Context.Service<
   ManagedPolicy,
@@ -84,7 +85,7 @@ export const fromDocument = Effect.fn("ManagedPolicy.fromDocument")(function* (
     return ManagedPolicy.of({
       path,
       document: undefined,
-      settings: ManagedSettings.unmanagedSettings,
+      settings: withR3Locks(ManagedSettings.unmanagedSettings),
       providers: ManagedProviders.unmanagedProviders,
       summary: undefined,
     });
@@ -111,7 +112,7 @@ export const fromDocument = Effect.fn("ManagedPolicy.fromDocument")(function* (
   return ManagedPolicy.of({
     path,
     document,
-    settings: settings.settings,
+    settings: withR3Locks(settings.settings),
     providers: providers?.providers ?? ManagedProviders.unmanagedProviders,
     summary: {
       organization: document.organization,

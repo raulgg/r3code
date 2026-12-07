@@ -161,6 +161,58 @@ jobs:
           require apps/web/src/versionSkew.ts isR3Version "Version mismatch no longer compares R3 releases."
           require apps/web/src/components/sidebar/updateEverything.logic.ts isR3Version "Update everything follows npm instead of R3 releases."
           require apps/server/src/cloud/selfUpdate.ts resolveR3UpdateTarget "Plain T3 update requests no longer map to R3 releases."
+
+          # No telemetry. A false positive here: add the path to this step's allowlist.
+          require apps/server/src/server.ts 'import * as AnalyticsService from "./telemetry/r3NoAnalytics.ts"' "server.ts builds upstream's analytics service again; import it from ./telemetry/r3NoAnalytics.ts."
+          if git grep -n 'telemetry/AnalyticsService' -- apps/server/src/server.ts; then
+            echo "::error file=apps/server/src/server.ts::server.ts imports the real analytics module; point it at r3NoAnalytics.ts."
+            failed=1
+          fi
+          # Anything else that builds the real service (today: only AnalyticsService.ts itself).
+          if git grep -nE '(^|[^A-Za-z0-9_])Analytics(Service)?\.(layer|make)([^A-Za-z0-9_]|$)|Layer\.(effect|scoped)\( *[A-Za-z.]*AnalyticsService([^A-Za-z0-9_]|$)' \
+            -- apps packages ':!*.test.ts' ':!*.test.tsx' ':!apps/server/src/server.ts' ':!apps/server/src/telemetry/AnalyticsService.ts' ':!apps/server/src/telemetry/r3NoAnalytics.ts'; then
+            echo "::error::Upstream builds AnalyticsService outside server.ts (above); route it through r3NoAnalytics.ts, or exclude the file here if it is not a sender."
+            failed=1
+          fi
+          # Known tracking hosts and keys. Allowed: the real (unbuilt) service and a doc comment.
+          senders="$(git grep -lE 'ingest\.t3\.codes|phc_[A-Za-z0-9]{20,}|posthog\.com|axiom\.co|sentry\.io' \
+            -- apps packages ':!apps/marketing' ':!apps/mobile' ':!apps/mobile-nitro' ':!*.test.*' ':!*.md' \
+            | grep -vxE 'apps/server/src/telemetry/AnalyticsService\.ts|apps/server/src/mcp/McpServerIcons\.ts' || true)"
+          if [[ -n "$senders" ]]; then
+            echo "::error::Tracking host or key in: ${senders//$'\n'/ }. If it sends nothing, add it to the allowlist in this step."
+            failed=1
+          fi
+          if git grep -nE '"(posthog[a-z-]*|@posthog/[a-z-]+|@sentry/[a-z-]+|mixpanel[a-z-]*|@amplitude/[a-z-]+|@segment/[a-z-]+|@datadog/[a-z-]+|@bugsnag/[a-z-]+|@axiomhq/[a-z-]+|@vercel/analytics)"' \
+            -- 'apps/*/package.json' 'packages/*/package.json' ':!apps/marketing/package.json' ':!apps/mobile/package.json' ':!apps/mobile-nitro/package.json'; then
+            echo "::error::A tracking SDK is a dependency (above). Remove it or keep it out of shipped code."
+            failed=1
+          fi
+          # Upstream's trackers all honor these opt-outs, so a new reader is likely a new tracker.
+          opt_out_readers=(
+            apps/desktop/src/backend/DesktopBackendConfiguration.ts
+            apps/desktop/src/ipc/methods/window.ts
+            apps/desktop/src/shell/DesktopShellEnvironment.ts
+            apps/server/src/cloud/publicConfig.ts
+            apps/server/src/cloud/relayTracing.ts
+            apps/server/src/telemetry/AnalyticsService.ts
+            packages/contracts/src/resourceTelemetry.ts
+            packages/shared/src/otelEnvironment.ts
+            scripts/dev-runner.ts
+            scripts/smoke-cli-archive.ts
+            scripts/smoke-desktop-app.ts
+          )
+          readers="$(git grep -lE 'isDoNotTrackSet|isRelayTracingEnabled|T3CODE_TELEMETRY_ENABLED|DO_NOT_TRACK' \
+            -- apps packages scripts ':!apps/marketing' ':!apps/mobile' ':!apps/mobile-nitro' ':!*.test.*' ':!*.md' \
+            | grep -vxF "${opt_out_readers[@]/#/-e}" || true)"
+          if [[ -n "$readers" ]]; then
+            echo "::error::New code reads telemetry opt-outs (possible new tracker): ${readers//$'\n'/ }. Review it, then add it to opt_out_readers in this step."
+            failed=1
+          fi
+          # Relay tracing credentials load only behind this input, which this workflow sets to false.
+          require .github/workflows/release-desktop.yml "if: inputs.relay_client_tracing" "release-desktop.yml no longer gates relay tracing on its input."
+          require apps/web/src/state/managedPolicy.ts '"R3 Code"' "The usage-data notice says T3 Code collects data again."
+          require apps/server/src/environment/ServerEnvironment.ts 'agentFeedback: false' "Agent feedback is offered again; its reports can't reach anyone in R3."
+          require apps/server/src/policy/ManagedPolicy.ts r3ManagedSettings "Agent feedback mode is no longer forced off."
           exit "$failed"
 
       - name: Setup dependencies
@@ -173,7 +225,7 @@ jobs:
         if: steps.target.outputs.build == 'true'
         run: |
           set -euo pipefail
-          vp run --filter t3 --filter @t3tools/desktop --filter @t3tools/client-runtime --filter @t3tools/provider-grok --filter @t3tools/shared --filter @t3tools/scripts typecheck
+          vp run --filter t3 --filter @t3tools/web --filter @t3tools/desktop --filter @t3tools/client-runtime --filter @t3tools/provider-grok --filter @t3tools/shared --filter @t3tools/scripts typecheck
           vp run --filter @t3tools/provider-grok test
           (cd packages/shared && vp test run src/r3Release.test.ts)
 
@@ -264,6 +316,14 @@ jobs:
 
       - name: Build JS bundle
         run: vp run build:desktop:bundle
+
+      - name: Check no relay tracing destination is bundled
+        run: |
+          # A URL or token, not the bare domain: McpServerIcons.ts mentions axiom.co in a kept doc comment.
+          if grep -rlE 'xaat-[A-Za-z0-9]|https://[A-Za-z0-9.-]*axiom\.co' apps/server/dist apps/desktop/dist-electron; then
+            echo "::error::Relay tracing destination baked into the bundle (files above). Check that relay tracing credentials stay unset."
+            exit 1
+          fi
 
       - name: Stage web asset manifest
         run: |

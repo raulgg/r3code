@@ -312,7 +312,7 @@ export const make = Effect.gen(function* () {
       shellThreadFamilies: true,
       shellOlderSettled: true,
       htmlPreviewTheme: true,
-      agentFeedback: true,
+      agentFeedback: false, // R3 Code fork (see FORK.md): agent feedback can't reach anyone
     },
   };
 

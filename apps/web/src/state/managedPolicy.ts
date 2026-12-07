@@ -38,9 +38,9 @@ export function managedTelemetryOffMessage(
   policy: ManagedPolicySummary | undefined,
   resolve: MessageResolver = m,
 ): string | undefined {
-  return policy?.limits?.telemetry === false
-    ? resolve(msg`${{ organization: policy.organization }} turned off product usage data.`)
-    : undefined;
+  return resolve(
+    msg`${{ organization: policy?.limits?.telemetry === false ? policy.organization : "R3 Code" }} turned off product usage data.`,
+  );
 }
 
 export interface ManagedInstanceLocks {

@@ -10,9 +10,16 @@ A release version is the T3 Code version plus R3 Code's own version: `0.1.15-r3.
 - **Windows:** SmartScreen warns on the first install.
 - **Builds:** macOS Apple silicon, Windows x64, and Linux x64 (AppImage and `.deb`), stable releases only. No nightly builds, package managers, or npm package.
 - **Phone:** there is no R3 Code phone app. T3 Code's iOS and Android apps connect to R3 Code; Grok Build (Legacy) shows a generic provider icon there. After "Check for updates", they offer the plain T3 Code version; updating installs the newest R3 Code build of it.
+- **T3's own apps:** T3 Code's phone apps and app.t3.codes follow T3's own diagnostics settings, also when they connect to R3 Code.
 - **Still named T3:** T3 Connect, the `t3` command, `t3code://` links, and messages that come from the server or are meant for agents.
 
-<!-- New entries go under the next R3 version's heading (r3.A.B.C), as Added or Fixed. When T3 Code ships the same change, keep the entry and append "(in T3 Code since vX.Y.Z)". -->
+<!-- New entries go under the next R3 version's heading (r3.A.B.C), as Added, Changed, or Fixed. When T3 Code ships the same change, keep the entry and append "(in T3 Code since vX.Y.Z)". -->
+
+## r3.0.1.1
+
+### Changed
+
+- **No usage data.** R3 Code never sends product usage events or an install ID, whatever `T3CODE_TELEMETRY_ENABLED` says, and its builds include no relay connection tracing. Agent feedback (Labs) is hidden, since its reports went through the same channel. T3 Connect, sign-in, and update checks work as before. **Publish agent activity** still sends thread and project titles to the relay for phone notifications; it starts checked in Connect setup, and you can turn it off in Settings → Sharing & access. Coding agents you run (Claude Code, Codex, Grok Build, and others) keep their own telemetry settings.
 
 ## r3.0.1.0
 

@@ -30,6 +30,7 @@ import packageJson from "../../package.json" with { type: "json" };
 import * as ServerConfig from "../config.ts";
 import * as DesktopAppUpdate from "../desktopUpdate/DesktopAppUpdate.ts";
 import * as DesktopUpdateMarker from "../desktopUpdate/DesktopUpdateMarker.ts";
+import { resolveR3UpdateTarget } from "./r3UpdateTarget.ts";
 import { databaseMigrationHead } from "../persistence/databaseMigrationHead.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import { managedUpdateMirror, managedUpdateRefusal } from "../policy/managedUpdates.ts";
@@ -204,7 +205,10 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
 
     const unsafeCrossing = crossesTrackUnsafely(input);
     if (unsafeCrossing !== null) return yield* failWith(unsafeCrossing);
-    const targetVersion = input.targetVersion.trim();
+    const targetVersion = yield* resolveR3UpdateTarget(input.targetVersion.trim(), {
+      httpClient,
+      customSource: releaseBaseUrl !== undefined,
+    }).pipe(Effect.mapError((refusal) => failWith(refusal)));
     if (!isExactServiceVersion(targetVersion)) {
       return yield* failWith(`'${targetVersion}' is not an exact t3 version.`);
     }

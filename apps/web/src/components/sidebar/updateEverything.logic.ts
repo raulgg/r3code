@@ -10,6 +10,7 @@ import {
   type ServerSelfUpdateCapability,
 } from "@t3tools/contracts";
 import { cliReleaseChannelOf, desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
+import { isR3Version } from "@t3tools/shared/r3Release";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import { msg, plural, part } from "gt-react";
 
@@ -84,7 +85,9 @@ export function resolveFleetTargetVersion(
   appTarget: string,
   registryVersion: string | null,
 ): string {
+  // R3 Code fork: the registry publishes T3 Code, not R3 Code.
   return registryVersion !== null &&
+    !isR3Version(appTarget) &&
     cliReleaseChannelOf(registryVersion) === cliReleaseChannelOf(appTarget) &&
     compareSemverVersions(registryVersion, appTarget) > 0
     ? registryVersion

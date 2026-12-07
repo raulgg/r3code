@@ -14,7 +14,7 @@ Grok Build (Legacy) keeps the `grok` driver kind, so settings, threads, and `~/.
 2. applies R3 Code branding on a throwaway build commit (branch `r3-build`),
 3. builds macOS arm64, Windows x64, and Linux x64 AppImage desktop apps plus CLI archives from that commit with upstream's `release-desktop.yml` on GitHub-hosted runners,
 4. signs the macOS app with the fork's certificate (`.github/r3/resign-mac.sh`),
-5. publishes release `vX.Y.Z` on this repository, where the desktop app, CLI, and servers look for updates.
+5. publishes release `vX.Y.Z-r3.A.B.C` on this repository, where the desktop app, CLI, and servers look for updates.
 
 A merge conflict or failed check stops the run before anything is built or pushed; GitHub emails the failure. Resolve it locally (below), push `main`, and run the workflow again (it also retries every hour).
 
@@ -29,6 +29,15 @@ Secrets on this repository:
 The certificate is self-signed, so the first macOS install needs `xattr -dr com.apple.quarantine "/Applications/R3 Code.app"`; updates after that install themselves. Windows shows a SmartScreen warning on first install.
 
 Upstream's own workflows are disabled on this repository; they need T3's runners and secrets.
+
+## Versions
+
+A release version is the T3 Code version it is built on plus R3 Code's own `major.minor.patch`: `0.1.15-r3.0.1.2` is R3 `0.1.2` on T3 Code `0.1.15`. `packages/shared/src/r3Release.ts` holds the rules.
+
+- A new upstream tag keeps R3's part (`0.1.15-r3.0.1.2` → `0.1.16-r3.0.1.2`). Updaters compare T3's part first, so it is still an update.
+- R3's own changes bump R3's part: add their entries to [R3-CHANGELOG.md](R3-CHANGELOG.md), push `main`, then run `gh workflow run r3-release.yml -f bump=patch` (or `minor`, `major`). Bump it too when an upstream merge needed fork changes.
+- R3's part never goes down, and the workflow refuses a version that sorts below a published release. Never publish a plain `vX.Y.Z` again: semver ranks `0.1.15` above every `0.1.15-r3.*`.
+- Official T3 Code clients ask R3 hosts for plain T3 versions. The server installs the newest R3 build of that T3 version instead (`apps/server/src/cloud/r3UpdateTarget.ts`). T3's phone app offers such an update after its "Check for updates", because it ranks `0.1.15` above `0.1.15-r3.*`.
 
 ## Branding
 
@@ -80,6 +89,10 @@ The remaining edits are one-line changes. If a merge conflicts in one of these f
 | `scripts/build-desktop-artifact.ts`                                                                                                                               | desktop update feed falls back to `CLI_RELEASE_REPOSITORY`                                                                                            |
 | `apps/desktop/src/app/DesktopStartupRecovery.ts`                                                                                                                  | startup-recovery link uses `CLI_RELEASES_PAGE_URL`                                                                                                    |
 | `apps/server/src/cli/update.test.ts`, `apps/mobile/src/features/settings/environment-maintenance.test.ts`                                                         | expected release URLs                                                                                                                                 |
+| `packages/shared/package.json`                                                                                                                                    | `./r3Release` export                                                                                                                                  |
+| `apps/web/src/versionSkew.ts`                                                                                                                                     | R3 releases compare their full version, so fix releases count as updates                                                                              |
+| `apps/web/src/components/sidebar/updateEverything.logic.ts`                                                                                                       | Update everything ignores npm's `t3` (T3 Code) in R3 builds                                                                                           |
+| `apps/server/src/cloud/selfUpdate.ts`                                                                                                                             | plain T3 update requests go through `r3UpdateTarget.ts`                                                                                               |
 
 Upstream's retirement messages ("legacy Grok Build ACP integration was retired") are left untouched. They only appear when the `grok` driver isn't registered, which in this fork means a merge dropped the `builtInDrivers.ts` line.
 

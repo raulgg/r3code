@@ -102,6 +102,9 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # README.md is the fork's own; keep it whenever upstream edits theirs.
+          git config merge.ours.driver true
+          echo "README.md merge=ours" >> .git/info/attributes
           git fetch --no-tags --filter=blob:none "https://github.com/$UPSTREAM" "refs/tags/$TAG"
           before="$(git rev-parse HEAD)"
           if ! git merge --no-edit -m "chore: merge upstream $TAG" FETCH_HEAD; then
@@ -144,6 +147,7 @@ jobs:
           require packages/contracts/src/model.ts '"Grok Build (Legacy)"' "The Grok Build (Legacy) display name is gone."
           require packages/shared/src/cliRelease.ts "CLI_RELEASE_REPOSITORY = \"$GITHUB_REPOSITORY\"" "Updates no longer point at $GITHUB_REPOSITORY."
           require scripts/build-desktop-artifact.ts CLI_RELEASE_REPOSITORY "The desktop update feed fallback is gone."
+          require README.md "R3 Code" "README.md is upstream's again."
           exit "$failed"
 
       - name: Setup dependencies
@@ -415,7 +419,7 @@ jobs:
           REF: ${{ needs.sync.outputs.ref }}
         run: |
           set -euo pipefail
-          notes="R3 Code $VERSION is T3 Code [$TAG](https://github.com/$UPSTREAM/releases/tag/$TAG) plus Grok Build (Legacy)."
+          notes="R3 Code $VERSION is T3 Code [$TAG](https://github.com/$UPSTREAM/releases/tag/$TAG) plus [R3 Code's changes](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/R3-CHANGELOG.md#${VERSION//./})."
           if [[ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft -q .isDraft 2>/dev/null)" == "true" ]]; then
             gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes
           fi

@@ -1,6 +1,8 @@
 # R3 Code fork
 
-R3 Code tracks [T3 Code](https://github.com/pingdotgg/t3code) releases and adds one thing: **Grok Build (Legacy)**, the ACP adapter for the `grok` CLI that upstream removed in [#46363](https://github.com/pingdotgg/t3code/pull/46363) (upstream's "Grok Build" is the Cursor SDK provider).
+R3 Code tracks [T3 Code](https://github.com/pingdotgg/t3code) releases. [R3-CHANGELOG.md](R3-CHANGELOG.md) lists, by version, the features and fixes it adds; add an entry there for every fork change users would notice. This file is for maintaining the fork.
+
+The main addition is **Grok Build (Legacy)**, the ACP adapter for the `grok` CLI that upstream removed in [#46363](https://github.com/pingdotgg/t3code/pull/46363) (upstream's "Grok Build" is the Cursor SDK provider).
 
 Grok Build (Legacy) keeps the `grok` driver kind, so settings, threads, and `~/.grok` usage transcripts from before #46363 keep working.
 
@@ -46,6 +48,8 @@ The icons in `.github/r3/brand/` are rendered from `.github/r3/brand-source/r3-a
 ```sh
 git remote add upstream https://github.com/pingdotgg/t3code   # once
 git config remote.origin.tagOpt --no-tags                     # once: R3 release tags reuse upstream tag names
+git config merge.ours.driver true                             # once: with the next line, merges keep the fork's README
+echo "README.md merge=ours" >> .git/info/attributes          # once
 git fetch upstream --tags
 git merge vX.Y.Z
 vp i
@@ -57,7 +61,7 @@ Merge rather than rebase so the fork's changes stay one reviewable diff against 
 
 ## Where the fork touches upstream
 
-All adapter logic lives in `packages/provider-grok`, which upstream deleted, so merges never conflict there. When upstream changes a shared API, fix it inside the package (copy a helper locally instead of re-exporting it from a shared package). The release automation lives in fork-only files: `.github/workflows/r3-release.yml` and `.github/r3/`.
+All adapter logic lives in `packages/provider-grok`, which upstream deleted, so merges never conflict there. When upstream changes a shared API, fix it inside the package (copy a helper locally instead of re-exporting it from a shared package). The release automation lives in fork-only files: `.github/workflows/r3-release.yml` and `.github/r3/`. `README.md` is the fork's own and merges keep it (see the setup above); `R3-CHANGELOG.md` and this file don't exist upstream.
 
 The remaining edits are one-line changes. If a merge conflicts in one of these files, keep upstream's version and add the fork's line back:
 

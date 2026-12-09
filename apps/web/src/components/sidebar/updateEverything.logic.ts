@@ -77,7 +77,7 @@ export interface SkippedMachine {
 
 // Desktop servers without the desktop control fd (older apps, WSL backends: wsl.exe cannot pass
 // fds) cannot be updated from here, and their desktop app is not necessarily the stale part.
-const UPDATE_ON_THAT_MACHINE = msg("update T3 Code on that machine");
+const UPDATE_ON_THAT_MACHINE = msg("update R3 Code on that machine");
 
 /** The registry can know a release this app's own check has not found yet. Only a newer release on
  * the app's track raises the version servers move to. */
@@ -85,7 +85,7 @@ export function resolveFleetTargetVersion(
   appTarget: string,
   registryVersion: string | null,
 ): string {
-  // R3 Code fork: the registry publishes T3 Code, not R3 Code.
+  // R3 Code fork: the registry publishes R3 Code, not R3 Code.
   return registryVersion !== null &&
     !isR3Version(appTarget) &&
     cliReleaseChannelOf(registryVersion) === cliReleaseChannelOf(appTarget) &&

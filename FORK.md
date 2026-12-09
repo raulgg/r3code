@@ -18,6 +18,8 @@ Grok Build (Legacy) keeps the `grok` driver kind, so settings, threads, and `~/.
 
 A merge conflict or failed check stops the run before anything is built or pushed; GitHub emails the failure. Resolve it locally (below), push `main`, and run the workflow again (it also retries every hour).
 
+`.github/workflows/r3-github-guard.yml` is the required pull request check `github-guard`. It fails a PR that changes anything under `.github/` unless every push that changed it was by `raulgg`, or `raulgg` added the `github-changes-ok` label after the last such push. It also fails when a changed file still has conflict markers (`<<<<<<<`, `|||||||`, `>>>>>>>`). The workflow is `pull_request_target`: GitHub runs the copy on the base branch, which the PR does not contain. A user-owned public repository has no ruleset condition for who pushed, and `.github/r3/resign-mac.sh` runs with the macOS signing certificate, so the check is what stops a cloud agent from rewriting `.github/` on a release PR and auto-merging it. In the `main` branch ruleset, require the status check `github-guard` and pin it to the GitHub Actions app.
+
 Secrets on this repository:
 
 | Secret                                                           | Purpose                                                                                                                                                            |
@@ -70,7 +72,7 @@ Merge rather than rebase so the fork's changes stay one reviewable diff against 
 
 ## Where the fork touches upstream
 
-All adapter logic lives in `packages/provider-grok`, which upstream deleted, so merges never conflict there. When upstream changes a shared API, fix it inside the package (copy a helper locally instead of re-exporting it from a shared package). The release automation lives in fork-only files: `.github/workflows/r3-release.yml` and `.github/r3/`. `README.md` is the fork's own and merges keep it (see the setup above); `R3-CHANGELOG.md` and this file don't exist upstream.
+All adapter logic lives in `packages/provider-grok`, which upstream deleted, so merges never conflict there. When upstream changes a shared API, fix it inside the package (copy a helper locally instead of re-exporting it from a shared package). The release automation lives in fork-only files: `.github/workflows/r3-release.yml` and `.github/r3/`. `.github/workflows/r3-github-guard.yml` is the pull request guard described under Releases. `README.md` is the fork's own and merges keep it (see the setup above); `R3-CHANGELOG.md` and this file don't exist upstream.
 
 R3 Code sends no product usage data. `server.ts` imports `AnalyticsService` from the fork-only `apps/server/src/telemetry/r3NoAnalytics.ts`, a no-op, so upstream's real service (which creates the install ID and posts to `ingest.t3.codes`) stays in the tree but is never built. Agent feedback is hidden as well, since its reports went through that service. Relay client tracing needs credentials that `release-desktop.yml` loads only when `relay_client_tracing` is true, and this workflow passes false.
 

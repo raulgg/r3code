@@ -1,31 +1,25 @@
 name: R3 GitHub guard
 
 # Fork-only (R3 Code, see FORK.md). Required check `github-guard`.
-# Fails a pull request that changes .github/ unless every push that touched
-# it was made by TRUSTED_LOGIN, or that login added APPROVAL_LABEL after the
-# last such push. Also fails when a changed file still has conflict markers.
-#
-# pull_request_target runs the workflow from the base branch, so the PR cannot
-# edit this file and satisfy the check with its own copy. The job never checks
-# out, builds, or executes PR code. File contents are grep'd as data.
+# Fails a PR that changes .github/ unless every push that touched it was by
+# TRUSTED_LOGIN, or that login added APPROVAL_LABEL after the last such push.
+# A fork always fails: its pushes are not in this repo's activity log, and a
+# committer date can be backdated, so the label is not accepted. Also fails on
+# conflict markers. pull_request_target runs this file from the base branch, so
+# the PR cannot edit the check. The job never checks out or executes PR code.
 
 on:
   pull_request_target:
-    # `edited` re-runs the check when the PR is retargeted. The head SHA does
-    # not change, so a previous success would keep satisfying the ruleset
-    # against a different merge base. Title and body edits re-run too; skipping
-    # the job would leave the required check missing.
+    # A retarget keeps the head SHA, so `edited` must re-run against the new base.
     types: [opened, synchronize, reopened, labeled, unlabeled, edited]
 
-# issues: read is what the issue-events API uses to see who added the label.
+# Issue events say who added the label.
 permissions:
   contents: read
   pull-requests: read
   issues: read
 
-# The newest run is the result for the head SHA a ruleset reads. Cancelling the
-# older run leaves that SHA cancelled, which is not a success, so a commit
-# whose latest run has not finished stays red.
+# A cancelled run is not success. The newest run is what a ruleset reads.
 concurrency:
   group: r3-github-guard-${{ github.event.pull_request.number }}
   cancel-in-progress: true
@@ -52,486 +46,197 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
-
-          ZERO=0000000000000000000000000000000000000000
-          # `=======` is omitted on purpose: markdown and reStructuredText use it.
-          MARKER_RE='^(<<<<<<<|[|]{7}|>>>>>>>)( |$)'
-          export NO_COLOR=1 GH_NO_COLOR=1 GH_PAGER=cat GIT_TERMINAL_PROMPT=0
-          github_bad=0
-          marker_bad=0
-          approval_msg=""
-          ask="Ask ${TRUSTED_LOGIN} to review the .github diff and (re-)add label ${APPROVAL_LABEL}."
-
-          # Unexpected `set -e` exits still have to report a workflow error. `die` exits
-          # on its own and does not pass through this trap.
           trap 'printf "::error::github-guard failed closed at line %s\n" "$LINENO"; exit 1' ERR
-
-          die() {
-            local msg esc
-            msg=$1
-            esc=$(printf '%s' "$msg" | tr '\n\r' '  ' | sed 's/%/%25/g')
-            printf '::error::%s\n' "$esc"
-            printf '%s\n' "$msg" >&2
-            if [[ -n "${summary_file:-}" ]]; then
-              {
-                printf '%s\n' "## github-guard" "" "Failed closed: ${msg}"
-              } >"$summary_file"
-              if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-                cat "$summary_file" >>"$GITHUB_STEP_SUMMARY"
-              fi
-              printf '%s\n' "----- step summary -----"
-              cat "$summary_file"
-            fi
-            exit 1
-          }
-
-          lower() {
-            printf '%s' "$1" | tr '[:upper:]' '[:lower:]'
-          }
-
-          # gh's JSON highlighter emits CSI color even when NO_COLOR is set, and
-          # jq then rejects the stream. Raw strings are left unchanged.
-          decolor() {
-            sed $'s/\033\\[[0-9;]*[[:alpha:]]//g'
-          }
-
-          # GitHub activity and issue-event times are UTC `...Z`, sometimes with
-          # a fractional second. jq's fromdateiso8601 only accepts whole seconds.
-          epoch_of() {
-            local raw="$1" norm
-            if [[ "$raw" =~ ^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(\.[0-9]+)?Z$ ]]; then
-              norm="${BASH_REMATCH[1]}Z"
-            else
-              return 1
-            fi
-            jq -nr --arg t "$norm" '$t | fromdateiso8601'
-          }
-
-          is_trusted() {
-            [[ "$(lower "$1")" == "$(lower "$TRUSTED_LOGIN")" ]]
-          }
-
-          require_sha() {
-            [[ "$1" =~ ^[0-9a-f]{40}$ ]] || die "$2"
-          }
-
-          # Git smart HTTP wants Basic x-access-token. Bearer is rejected for some
-          # tokens that can still read the repo, including the local test token.
-          # The header stays in the environment, not the remote URL.
-          basic_auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
-          export GIT_CONFIG_COUNT=1
-          export GIT_CONFIG_KEY_0=http.extraheader
-          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${basic_auth}"
-
+          trap '[[ -n "${workdir:-}" ]] && rm -rf "$workdir"' EXIT
+          ZERO=0000000000000000000000000000000000000000
+          # `=======` is a markdown heading underline, not a conflict marker.
+          MARKER_RE='^(<<<<<<<|[|]{7}|>>>>>>>)( |$)'
+          github_bad=0 marker_bad=0 fork=0 approval_msg=""
+          HEAD_REF=${HEAD_REF:-} HEAD_REPO=${HEAD_REPO:-}
+          emit_error() { local esc; esc=$(printf '%s' "$1" | tr '\n\r' '  ' | sed 's/%/%25/g'); printf '::error::%s\n' "$esc"; }
+          die() { emit_error "$1"; printf '%s\n' "$1" >&2; [[ -z "${GITHUB_STEP_SUMMARY:-}" ]] || printf '## github-guard\n\nFailed closed: %s\n' "$1" >>"$GITHUB_STEP_SUMMARY"; exit 1; }
+          lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
           for var in GH_TOKEN REPO PR_NUMBER HEAD_REF HEAD_SHA BASE_REF BASE_SHA TRUSTED_LOGIN APPROVAL_LABEL; do
             [[ -n "${!var:-}" ]] || die "Missing ${var}."
           done
-          # HEAD_REPO may be empty when the fork was deleted. These names come from the
-          # workflow env; shellcheck cannot see that assignment.
-          # shellcheck disable=SC2153
-          case "${HEAD_REF}${HEAD_REPO}${TRUSTED_LOGIN}${APPROVAL_LABEL}${BASE_REF}" in
-            *$'\n'*|*$'\r'*) die "Refusing a newline in an event value." ;;
-          esac
-          [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "REPO is not owner/name."
-          [[ "$PR_NUMBER" =~ ^[0-9]+$ ]] || die "PR_NUMBER is not an integer."
-          HEAD_SHA=$(lower "$HEAD_SHA")
-          BASE_SHA=$(lower "$BASE_SHA")
-          require_sha "$HEAD_SHA" "HEAD_SHA is not a commit SHA."
-          require_sha "$BASE_SHA" "BASE_SHA is not a commit SHA."
-          case "$GH_TOKEN" in
-            *$'\n'*|*$'\r'*|*' '*) die "GH_TOKEN is not a single token." ;;
-          esac
-
+          HEAD_SHA=$(lower "$HEAD_SHA") BASE_SHA=$(lower "$BASE_SHA")
+          ask="Ask ${TRUSTED_LOGIN} to review the .github diff and (re-)add label ${APPROVAL_LABEL}."
+          # Same Basic header actions/checkout uses. Bearer is rejected for some read tokens.
+          basic_auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraheader GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${basic_auth}" GIT_TERMINAL_PROMPT=0
           workdir=$(mktemp -d)
-          summary_file="${workdir}/summary.md"
-          pr_github="${workdir}/pr-github.txt"
-          untrusted_file="${workdir}/untrusted.ndjson"
-          marker_hits="${workdir}/markers.txt"
-          trap 'rm -rf "$workdir"' EXIT
-          : >"$untrusted_file"
-          : >"$marker_hits"
-
+          pr_paths=$workdir/pr-github.txt untrusted=$workdir/untrusted.ndjson marker_hits=$workdir/markers.txt
+          : >"$untrusted"; : >"$marker_hits"
           cd "$workdir"
           git init -q -b scratch
           git config core.quotePath false
           git remote add origin "https://github.com/${REPO}.git"
-
-          fetch_commits() {
-            local sha line uniq
-            local -a missing
-            missing=()
-            [[ "$#" -eq 0 ]] && return 0
-            uniq=$(mktemp)
-            printf '%s\n' "$@" | awk 'NF && !seen[$0]++' >"$uniq"
-            while IFS= read -r sha; do
-              if git cat-file -e "${sha}^{commit}" 2>/dev/null; then
-                continue
-              fi
-              missing[${#missing[@]}]=$sha
-            done <"$uniq"
-            rm -f "$uniq"
-            [[ "${#missing[@]}" -eq 0 ]] && return 0
-            printf 'Fetching %s commit(s).\n' "${#missing[@]}"
-            if git fetch --no-tags --filter=blob:none --depth=1 origin "${missing[@]}"; then
-              return 0
-            fi
-            for sha in "${missing[@]}"; do
-              if git cat-file -e "${sha}^{commit}" 2>/dev/null; then
-                continue
-              fi
-              printf 'Fetching %s on its own.\n' "$sha"
+          fetch_sha() {
+            local sha
+            for sha in "$@"; do
+              git cat-file -e "${sha}^{commit}" 2>/dev/null && continue
               git fetch --no-tags --filter=blob:none --depth=1 origin "$sha" \
                 || die "Could not fetch ${sha}. A force-pushed commit is usually still available by SHA; refusing to treat its .github diff as empty."
             done
           }
 
-          # NUL-delimited names, written one path per line. A newline inside a
-          # path would make the later reads ambiguous, so that fails closed.
-          write_github_paths() {
-            local from="$1" to="$2" dest="$3" z path
-            z=$(mktemp)
-            git diff --no-renames -z --name-only "$from" "$to" -- .github >"$z" \
-              || die "git diff ${from} ${to} -- .github failed."
-            : >"$dest"
-            while IFS= read -r -d '' path; do
-              [[ -n "$path" ]] || continue
-              case "$path" in
-                *$'\n'*) die "Refusing a .github path that contains a newline." ;;
-              esac
-              printf '%s\n' "$path" >>"$dest"
-            done <"$z"
-            rm -f "$z"
-          }
-
-          record_untrusted() {
-            local ts="$1" epoch="$2" login="$3" before="$4" after="$5" paths_file="$6"
-            [[ "$epoch" =~ ^[0-9]+$ ]] || die "Bad epoch for an untrusted .github change."
-            jq -nc \
-              --arg ts "$ts" \
-              --argjson epoch "$epoch" \
-              --arg login "$login" \
-              --arg before "$before" \
-              --arg after "$after" \
-              --arg paths "$(<"$paths_file")" \
-              '{ts:$ts, epoch:$epoch, login:$login, before:$before, after:$after, paths:$paths}' \
-              >>"$untrusted_file"
-          }
-
-          merge_base=$(gh api "repos/${REPO}/compare/${BASE_SHA}...${HEAD_SHA}" --jq '.merge_base_commit.sha // empty' | decolor) \
+          merge_base=$(gh api "repos/${REPO}/compare/${BASE_SHA}...${HEAD_SHA}" --jq '.merge_base_commit.sha // empty') \
             || die "Compare API failed for ${BASE_SHA}...${HEAD_SHA}."
           merge_base=$(lower "$merge_base")
-          require_sha "$merge_base" "Compare API returned no merge base for ${BASE_SHA}...${HEAD_SHA}."
-          MERGE_BASE=$merge_base
-          printf 'Merge base %s\n' "$MERGE_BASE"
-
-          fetch_commits "$MERGE_BASE" "$HEAD_SHA"
-          write_github_paths "$MERGE_BASE" "$HEAD_SHA" "$pr_github"
-
-          if [[ ! -s "$pr_github" ]]; then
-            printf 'No .github changes between the merge base and head.\n'
-          elif [[ -z "$HEAD_REPO" || "$(lower "$HEAD_REPO")" != "$(lower "$REPO")" ]]; then
-            # Fork pushes are not in this repo's activity log. One untrusted
-            # change covers the whole .github diff. The head committer date is
-            # what a later push moves; the author can backdate it, unlike an
-            # activity-log timestamp. Same-repo release PRs use the log.
-            committer_epoch=$(git log -1 --format=%ct "$HEAD_SHA") \
-              || die "Could not read the committer time of ${HEAD_SHA}."
-            committer_iso=$(git log -1 --format=%cI "$HEAD_SHA") \
-              || die "Could not read the committer date of ${HEAD_SHA}."
-            [[ "$committer_epoch" =~ ^[0-9]+$ ]] || die "Committer time of ${HEAD_SHA} is not an epoch."
-            record_untrusted "$committer_iso" "$committer_epoch" "fork:${HEAD_REPO:-unknown}" \
-              "$MERGE_BASE" "$HEAD_SHA" "$pr_github"
-            printf 'Fork PR: head repo %s is not %s.\n' "${HEAD_REPO:-<missing>}" "$REPO"
-            printf 'The .github diff is one untrusted change, timed at the head committer date %s.\n' "$committer_iso"
-          else
-            # The activity log can lag the synchronize event. The newest `after`
-            # has to be this head; otherwise the chain belongs to an older push.
-            activity_file="${workdir}/activity.ndjson"
-            attempt=1
-            while [[ "$attempt" -le 6 ]]; do
-              api_err=$(mktemp)
-              if ! gh api --paginate --method GET "repos/${REPO}/activity" \
-                -f "ref=refs/heads/${HEAD_REF}" \
-                -f per_page=100 \
-                --jq '.[] | {activity_type,before,after,ref,timestamp,login:(.actor.login // "")}' \
-                2>"$api_err" | decolor | jq -c '.' >"$activity_file"; then
-                api_msg=$(tr '\n\r' '  ' <"$api_err" | cut -c1-400)
-                rm -f "$api_err"
-                die "Could not read the activity log for refs/heads/${HEAD_REF}: ${api_msg}"
-              fi
-              rm -f "$api_err"
-              newest_after=$(head -n 1 "$activity_file" | jq -r '.after // empty') \
-                || die "Activity log entry is not JSON."
-              if [[ "$newest_after" == "$HEAD_SHA" ]]; then
-                break
-              fi
-              printf 'Activity log has not reached %s (newest after: %s); attempt %s/6.\n' \
-                "$HEAD_SHA" "${newest_after:-none}" "$attempt"
-              if [[ "$attempt" -eq 6 ]]; then
-                die "Activity log did not show ${HEAD_SHA} as the newest push to refs/heads/${HEAD_REF} after 6 attempts. Refusing to judge a stale chain."
-              fi
-              sleep 10
-              attempt=$((attempt + 1))
-            done
-            [[ -s "$activity_file" ]] || die "Activity log for refs/heads/${HEAD_REF} is empty. Refusing to assume .github changes are trusted."
-
-            chain_file="${workdir}/chain.ndjson"
-            : >"$chain_file"
-            expected_after=""
-            prev_epoch=""
-            seen_creation=0
-            while IFS= read -r line; do
-              [[ -n "$line" ]] || continue
-              parsed=$(jq -er '[.activity_type // "", .before // "", .after // "", .ref // "", .timestamp // "", .login // ""] | @tsv' <<<"$line") \
-                || die "Activity event is not JSON."
-              IFS=$'\t' read -r activity_type before after ref timestamp login <<<"$parsed"
-              [[ "$ref" == "refs/heads/${HEAD_REF}" ]] || die "Activity event ref is ${ref}, not refs/heads/${HEAD_REF}."
-              require_sha "$before" "Activity event before SHA is unexpected."
-              require_sha "$after" "Activity event after SHA is unexpected."
-              [[ -n "$login" ]] || die "Activity event at ${timestamp:-unknown} has no actor.login."
-              this_epoch=$(epoch_of "$timestamp") || die "Activity timestamp is not UTC: ${timestamp}"
-              if [[ -n "$prev_epoch" && "$this_epoch" -gt "$prev_epoch" ]]; then
-                die "Activity log is not newest-first (${timestamp} is newer than the event above it)."
-              fi
-              prev_epoch=$this_epoch
-              case "$activity_type" in
-                branch_deletion)
-                  die "Activity log hit branch_deletion before branch_creation for refs/heads/${HEAD_REF}. Cannot tell which pushes built this branch."
-                  ;;
-                branch_creation)
-                  [[ "$before" == "$ZERO" ]] || die "branch_creation before SHA is not the zero SHA."
-                  ;;
-                push|force_push|pr_merge|merge_queue_merge)
-                  [[ "$before" != "$ZERO" ]] || die "${activity_type} has a zero before SHA."
-                  ;;
-                *)
-                  die "Unexpected activity_type ${activity_type}."
-                  ;;
-              esac
-              if [[ -z "$expected_after" ]]; then
-                [[ "$after" == "$HEAD_SHA" ]] || die "Newest activity after ${after} is not head ${HEAD_SHA}."
-              elif [[ "$after" != "$expected_after" ]]; then
-                die "Activity log gap on refs/heads/${HEAD_REF}: ${after} does not continue from ${expected_after}."
-              fi
-              expected_after=$before
-              printf '%s\n' "$line" >>"$chain_file"
-              if [[ "$activity_type" == "branch_creation" ]]; then
-                seen_creation=1
-                break
-              fi
-            done <"$activity_file"
-            [[ "$seen_creation" -eq 1 ]] || die "No branch_creation in the activity log for refs/heads/${HEAD_REF}. The log may be truncated; refusing to assume older pushes were trusted."
-
-            # If every untrusted before→after .github diff is empty, the head's
-            # .github content arrived on trusted pushes. Branch creation has no
-            # `before` tree (40 zero bytes); its baseline is the merge base of
-            # the PR base and the created commit, so a later force-push does
-            # not change what that creation introduced.
-            ordered_file="${workdir}/ordered.ndjson"
-            jobs_file="${workdir}/jobs.ndjson"
-            awk '{a[NR]=$0} END {for (i=NR; i>=1; i--) print a[i]}' "$chain_file" >"$ordered_file"
-            : >"$jobs_file"
-            while IFS= read -r line; do
-              [[ -n "$line" ]] || continue
-              parsed=$(jq -er '[.activity_type // "", .before // "", .after // "", .timestamp // "", .login // ""] | @tsv' <<<"$line") \
-                || die "Chain event is not JSON."
-              IFS=$'\t' read -r activity_type before after timestamp login <<<"$parsed"
-              if is_trusted "$login"; then
-                printf 'trusted %s by %s: %s -> %s\n' "$activity_type" "$login" "$before" "$after"
-                continue
-              fi
-              if [[ "$activity_type" == "branch_creation" ]]; then
-                diff_base=$(gh api "repos/${REPO}/compare/${BASE_SHA}...${after}" --jq '.merge_base_commit.sha // empty' | decolor) \
-                  || die "Compare API failed while diffing branch_creation ${after}."
-                diff_base=$(lower "$diff_base")
-                require_sha "$diff_base" "No merge base for branch_creation ${after} against ${BASE_SHA}."
-              else
-                # Tree diff of the two tips. A force-push is not an ancestry range.
-                diff_base=$before
-              fi
-              jq -nc \
-                --arg activity_type "$activity_type" \
-                --arg before "$before" \
-                --arg after "$after" \
-                --arg timestamp "$timestamp" \
-                --arg login "$login" \
-                --arg base "$diff_base" \
-                '{activity_type:$activity_type, before:$before, after:$after, timestamp:$timestamp, login:$login, base:$base}' \
-                >>"$jobs_file"
-            done <"$ordered_file"
-
-            if [[ -s "$jobs_file" ]]; then
-              job_shas=()
-              while IFS= read -r line; do
-                [[ -n "$line" ]] || continue
-                diff_base=$(jq -r '.base' <<<"$line") || die "Untrusted push job is not JSON."
-                after=$(jq -r '.after' <<<"$line") || die "Untrusted push job is not JSON."
-                job_shas[${#job_shas[@]}]=$diff_base
-                job_shas[${#job_shas[@]}]=$after
-              done <"$jobs_file"
-              fetch_commits "${job_shas[@]}"
-              push_paths="${workdir}/push-paths.txt"
-              while IFS= read -r line; do
-                [[ -n "$line" ]] || continue
-                activity_type=$(jq -r '.activity_type' <<<"$line")
-                before=$(jq -r '.before' <<<"$line")
-                after=$(jq -r '.after' <<<"$line")
-                timestamp=$(jq -r '.timestamp' <<<"$line")
-                login=$(jq -r '.login' <<<"$line")
-                diff_base=$(jq -r '.base' <<<"$line")
-                write_github_paths "$diff_base" "$after" "$push_paths"
-                if [[ -s "$push_paths" ]]; then
-                  push_epoch=$(epoch_of "$timestamp") || die "Activity timestamp is not UTC: ${timestamp}"
-                  record_untrusted "$timestamp" "$push_epoch" "$login" "$before" "$after" "$push_paths"
-                  printf 'untrusted .github %s by %s at %s: %s -> %s\n' \
-                    "$activity_type" "$login" "$timestamp" "$before" "$after"
-                  sed 's/^/  /' "$push_paths"
-                else
-                  printf 'untrusted %s by %s at %s did not touch .github: %s -> %s\n' \
-                    "$activity_type" "$login" "$timestamp" "$before" "$after"
-                fi
-              done <"$jobs_file"
-            fi
-            if [[ -s "$pr_github" && ! -s "$untrusted_file" ]]; then
-              printf 'Every untrusted push has an empty .github diff, so those paths came from %s.\n' "$TRUSTED_LOGIN"
-            fi
-          fi
-
-          if [[ -s "$untrusted_file" ]]; then
-            max_epoch=$(jq -s 'map(.epoch) | max' "$untrusted_file")
-            max_ts=$(jq -rs --argjson max "$max_epoch" '[.[] | select(.epoch == $max)][0].ts' "$untrusted_file")
-            labels_file="${workdir}/labels.txt"
-            events_file="${workdir}/label-events.ndjson"
-            gh api "repos/${REPO}/pulls/${PR_NUMBER}" --jq '.labels[].name' | decolor >"$labels_file" \
-              || die "Could not read labels on PR ${PR_NUMBER}."
-            label_on=0
-            while IFS= read -r label_name; do
-              [[ "$label_name" == "$APPROVAL_LABEL" ]] && label_on=1
-            done <"$labels_file"
-            api_err=$(mktemp)
-            if ! gh api --paginate "repos/${REPO}/issues/${PR_NUMBER}/events" \
-              --jq '.[] | select(.event == "labeled" or .event == "unlabeled") | {event, created_at, id: (.id // 0), login: (.actor.login // ""), label: (.label.name // "")}' \
-              2>"$api_err" | decolor | jq -c --arg label "$APPROVAL_LABEL" 'select(.label == $label)' >"$events_file"; then
-              api_msg=$(tr '\n\r' '  ' <"$api_err" | cut -c1-400)
-              rm -f "$api_err"
-              die "Could not read issue events for PR ${PR_NUMBER}: ${api_msg}"
-            fi
-            rm -f "$api_err"
-            if [[ ! -s "$events_file" ]]; then
-              github_bad=1
-              if [[ "$label_on" -eq 1 ]]; then
-                approval_msg="Label ${APPROVAL_LABEL} is on the PR, but there is no labeled event that shows who added it. ${ask}"
-              else
-                approval_msg="Label ${APPROVAL_LABEL} is not on the PR. ${ask}"
-              fi
-            else
-              latest=$(jq -s 'sort_by([(.created_at | sub("\\.[0-9]+"; "")), .id]) | last' "$events_file")
-              label_event=$(jq -r '.event' <<<"$latest")
-              label_login=$(jq -r '.login' <<<"$latest")
-              label_at=$(jq -r '.created_at' <<<"$latest")
-              label_epoch=$(epoch_of "$label_at") || die "Label event time is not UTC: ${label_at}"
-              if [[ "$label_event" != "labeled" ]]; then
-                github_bad=1
-                approval_msg="Label ${APPROVAL_LABEL} was removed at ${label_at}. ${ask}"
-              elif ! is_trusted "$label_login"; then
-                github_bad=1
-                approval_msg="Label ${APPROVAL_LABEL} was added by ${label_login:-unknown}, not ${TRUSTED_LOGIN}. ${ask}"
-              elif (( label_epoch <= max_epoch )); then
-                github_bad=1
-                approval_msg="Label ${APPROVAL_LABEL} at ${label_at} is not strictly after the latest untrusted .github change at ${max_ts}. ${ask}"
-              elif [[ "$label_on" -ne 1 ]]; then
-                github_bad=1
-                approval_msg="Events say ${TRUSTED_LOGIN} added ${APPROVAL_LABEL} at ${label_at}, but the label is not on the PR. ${ask}"
-              else
-                approval_msg="Label ${APPROVAL_LABEL} was added by ${label_login} at ${label_at}, after the latest untrusted .github change (${max_ts})."
-              fi
-            fi
+          [[ "$merge_base" =~ ^[0-9a-f]{40}$ ]] || die "Compare API returned no merge base for ${BASE_SHA}...${HEAD_SHA}."
+          printf 'Merge base %s\n' "$merge_base"
+          fetch_sha "$merge_base" "$HEAD_SHA"
+          git diff --no-renames --name-only "$merge_base" "$HEAD_SHA" -- .github >"$pr_paths" \
+            || die "git diff ${merge_base} ${HEAD_SHA} -- .github failed."
+          if [[ -s "$pr_paths" ]] && { [[ -z "$HEAD_REPO" ]] || [[ "$(lower "$HEAD_REPO")" != "$(lower "$REPO")" ]]; }; then
+            # Fork pushes are not in this repo's activity log, so the change cannot be attributed.
+            fork=1 github_bad=1
+            approval_msg="This pull request changes .github from fork ${HEAD_REPO:-<missing>}. The change cannot be attributed: the activity log does not cover forks. The maintainer should review the diff and merge with an admin bypass."
             printf '%s\n' "$approval_msg"
           fi
 
-          # One `git diff -G` over merge-base..head. ubuntu-24.04's git batches
-          # the promisor blob fetch for that diff (measured: 1652 files in about
-          # 10s). The second read keeps markers the PR deleted from failing it,
-          # and only those paths are read again. `=======` is not a marker.
-          marker_z="${workdir}/marker-names.z"
-          git diff --no-renames -z --name-only -G"$MARKER_RE" "$MERGE_BASE" "$HEAD_SHA" >"$marker_z" \
+          if [[ -s "$pr_paths" && "$fork" -eq 0 ]]; then
+            # The activity log can lag the synchronize event. The newest `after` has to be this head.
+            activity=$workdir/activity.ndjson attempt=1
+            while [[ "$attempt" -le 6 ]]; do
+              if ! gh api --paginate --method GET "repos/${REPO}/activity" \
+                -f "ref=refs/heads/${HEAD_REF}" -f per_page=100 \
+                --jq '.[] | {activity_type,before,after,ref,timestamp,login:(.actor.login // "")} | @json' \
+                >"$activity" 2>"$workdir/api.err"; then
+                die "Could not read the activity log for refs/heads/${HEAD_REF}: $(tr '\n\r' ' ' <"$workdir/api.err" | cut -c1-400)"
+              fi
+              newest=none
+              if [[ -s "$activity" ]]; then
+                newest=$(head -n 1 "$activity" | jq -r '.after // empty') || die "Activity log entry is not JSON."
+                newest=$(lower "$newest")
+                [[ "$newest" == "$HEAD_SHA" ]] && break
+              fi
+              printf 'Activity log has not reached %s (newest after: %s); attempt %s/6.\n' "$HEAD_SHA" "$newest" "$attempt"
+              [[ "$attempt" -eq 6 ]] && die "Activity log did not show ${HEAD_SHA} as the newest push to refs/heads/${HEAD_REF} after 6 attempts. Refusing to judge a stale chain."
+              sleep 10; attempt=$((attempt + 1))
+            done
+
+            # Newest-first, stop at branch_creation. A gap, a deletion, or an unknown type fails closed.
+            chain=$(jq -s -c --arg head "$HEAD_SHA" --arg ref "$HEAD_REF" --arg trusted "$TRUSTED_LOGIN" --arg zero "$ZERO" '
+              def fail($m): {ok: false, error: $m};
+              def sha: test("^[0-9a-f]{40}$");
+              def epoch($t): try ($t | sub("\\.[0-9]+"; "") | fromdateiso8601) catch null;
+              def by_trusted($w): ($w | ascii_downcase) == ($trusted | ascii_downcase);
+              def known: ["branch_creation", "push", "force_push", "pr_merge", "merge_queue_merge"];
+              [.[] | {activity_type, ref, timestamp, login, before: (.before // "" | ascii_downcase), after: (.after // "" | ascii_downcase)}] as $ev
+              | if ($ev | length) == 0 then fail("Activity log for refs/heads/\($ref) is empty. Refusing to assume .github changes are trusted.")
+                else reduce $ev[] as $e ({ok: true, expect: null, prev: null, done: false, saw: false, events: []};
+                  if (.ok | not) or .done then .
+                  else
+                    $e.activity_type as $t | $e.before as $b | $e.after as $a | $e.ref as $r | $e.timestamp as $ts | $e.login as $who | epoch($ts) as $ep
+                    | if $r != "refs/heads/\($ref)" then fail("Activity event ref is \($r), not refs/heads/\($ref).")
+                      elif ($b | sha | not) then fail("Activity event before SHA is unexpected.")
+                      elif ($a | sha | not) then fail("Activity event after SHA is unexpected.")
+                      elif ($who | length) == 0 then fail("Activity event at \($ts) has no actor.login.")
+                      elif $ep == null then fail("Activity timestamp is not UTC: \($ts)")
+                      elif .prev != null and $ep > .prev then fail("Activity log is not newest-first (\($ts) is newer than the event above it).")
+                      elif $t == "branch_deletion" then fail("Activity log hit branch_deletion before branch_creation for refs/heads/\($ref). Cannot tell which pushes built this branch.")
+                      elif $t == "branch_creation" and $b != $zero then fail("branch_creation before SHA is not the zero SHA.")
+                      elif $t != "branch_creation" and (known | index($t)) != null and $b == $zero then fail("\($t) has a zero before SHA.")
+                      elif (known | index($t)) == null then fail("Unexpected activity_type \($t).")
+                      elif .expect == null and $a != $head then fail("Newest activity after \($a) is not head \($head).")
+                      elif .expect != null and $a != .expect then fail("Activity log gap on refs/heads/\($ref): \($a) does not continue from \(.expect).")
+                      else .prev = $ep | .expect = $b
+                        | .events += [{activity_type: $t, before: $b, after: $a, timestamp: $ts, epoch: $ep, login: $who, trusted: by_trusted($who)}]
+                        | if $t == "branch_creation" then .done = true | .saw = true else . end
+                      end
+                  end)
+                  | if (.ok | not) then . elif (.saw | not) then fail("No branch_creation in the activity log for refs/heads/\($ref). The log may be truncated; refusing to assume older pushes were trusted.")
+                    else {ok: true, events: .events} end
+                end
+            ' "$activity") || die "Could not read the activity log for refs/heads/${HEAD_REF}."
+            jq -e '.ok == true' >/dev/null <<<"$chain" || die "$(jq -r '.error // "Activity log could not be checked."' <<<"$chain")"
+            jq -r '.events[] | [.trusted, .activity_type, .before, .after, .login, .timestamp, (.epoch | tostring)] | @tsv' <<<"$chain" >"$workdir/chain.tsv" \
+              || die "Could not read the activity chain."
+            while IFS=$'\t' read -r is_trusted activity_type before after login timestamp epoch; do
+              [[ "$is_trusted" == "true" ]] && continue
+              if [[ "$activity_type" == "branch_creation" ]]; then
+                # No parent tree. Diff against the merge base of the PR base and the created commit.
+                diff_base=$(gh api "repos/${REPO}/compare/${BASE_SHA}...${after}" --jq '.merge_base_commit.sha // empty') \
+                  || die "Compare API failed while diffing branch_creation ${after}."
+                diff_base=$(lower "$diff_base")
+                [[ "$diff_base" =~ ^[0-9a-f]{40}$ ]] || die "No merge base for branch_creation ${after} against ${BASE_SHA}."
+              else
+                diff_base=$before # Tree diff of the two tips, not an ancestry range (force-push).
+              fi
+              fetch_sha "$diff_base" "$after"
+              paths=$(git diff --no-renames --name-only "$diff_base" "$after" -- .github) \
+                || die "git diff ${diff_base} ${after} -- .github failed."
+              [[ -z "$paths" ]] && continue
+              jq -nc --arg ts "$timestamp" --argjson epoch "$epoch" --arg login "$login" \
+                --arg before "$before" --arg after "$after" --arg paths "$paths" \
+                '{ts: $ts, epoch: $epoch, login: $login, before: $before, after: $after, paths: $paths}' >>"$untrusted"
+              printf 'untrusted .github %s by %s at %s\n%s\n' "$activity_type" "$login" "$timestamp" "$paths"
+            done <"$workdir/chain.tsv"
+            if [[ -s "$untrusted" ]]; then
+              max_epoch=$(jq -s 'map(.epoch) | max' "$untrusted")
+              max_ts=$(jq -s -r --argjson max "$max_epoch" '[.[] | select(.epoch == $max)][0].ts' "$untrusted")
+              labels=$(gh api "repos/${REPO}/pulls/${PR_NUMBER}" --jq '[.labels[].name] | @json') || die "Could not read labels on PR ${PR_NUMBER}."
+              gh api --paginate "repos/${REPO}/issues/${PR_NUMBER}/events" \
+                --jq '.[] | select(.event == "labeled" or .event == "unlabeled") | {event, created_at, id: (.id // 0), login: (.actor.login // ""), label: (.label.name // "")} | @json' \
+                >"$workdir/events.ndjson" 2>"$workdir/api.err" \
+                || die "Could not read issue events for PR ${PR_NUMBER}: $(tr '\n\r' ' ' <"$workdir/api.err" | cut -c1-400)"
+              verdict=$(jq -s -c --arg label "$APPROVAL_LABEL" --arg trusted "$TRUSTED_LOGIN" --arg ask "$ask" \
+                --arg max_ts "$max_ts" --argjson max "$max_epoch" --argjson labels "$labels" '
+                  def epoch: sub("\\.[0-9]+"; "") | fromdateiso8601; def bad($m): {ok: false, message: $m};
+                  [.[] | select(.label == $label)] as $ev | (($labels | index($label)) != null) as $on
+                  | if ($ev | length) == 0 then
+                      if $on then bad("Label \($label) is on the PR, but there is no labeled event that shows who added it. \($ask)")
+                      else bad("Label \($label) is not on the PR. \($ask)") end
+                    else ($ev | sort_by([(.created_at | sub("\\.[0-9]+"; "")), .id]) | last) as $e | ($e.created_at | epoch) as $ep
+                      | if $e.event != "labeled" then bad("Label \($label) was removed at \($e.created_at). \($ask)")
+                        elif ($e.login | ascii_downcase) != ($trusted | ascii_downcase) then bad("Label \($label) was added by \($e.login // "unknown"), not \($trusted). \($ask)")
+                        elif $ep <= $max then bad("Label \($label) at \($e.created_at) is not strictly after the latest untrusted .github change at \($max_ts). \($ask)")
+                        elif ($on | not) then bad("Events say \($trusted) added \($label) at \($e.created_at), but the label is not on the PR. \($ask)")
+                        else {ok: true, message: ("Label \($label) was added by \($e.login) at \($e.created_at), after the latest untrusted .github change (\($max_ts)).")} end
+                    end
+                ' "$workdir/events.ndjson") || die "Could not judge label ${APPROVAL_LABEL}."
+              approval_msg=$(jq -r '.message' <<<"$verdict")
+              jq -e '.ok == true' >/dev/null <<<"$verdict" || github_bad=1
+              printf '%s\n' "$approval_msg"
+            fi
+          fi
+
+          # `-G` matches a marker the PR deleted. Keep it only when the head blob still has it.
+          git diff --no-renames -z --name-only -G"$MARKER_RE" "$merge_base" "$HEAD_SHA" >"$workdir/marker-names.z" \
             || die "git diff for conflict markers failed."
           while IFS= read -r -d '' path; do
             [[ -n "$path" ]] || continue
-            case "$path" in
-              *$'\n'*) die "Refusing a path that contains a newline." ;;
-            esac
-            # Deleted files have no head blob. `grep -q` under pipefail can turn a
-            # match into SIGPIPE, so the blob is written to a file and then grep'd.
-            if git cat-file -e "${HEAD_SHA}:${path}" 2>/dev/null; then
-              marker_blob="${workdir}/marker-blob"
-              git show "${HEAD_SHA}:${path}" >"$marker_blob" \
-                || die "Could not read ${HEAD_SHA}:${path} while checking conflict markers."
-              if grep -E "$MARKER_RE" "$marker_blob" >/dev/null; then
-                printf '%s\n' "$path" >>"$marker_hits"
-              fi
-            fi
-          done <"$marker_z"
+            git cat-file -e "${HEAD_SHA}:${path}" 2>/dev/null || continue
+            git show "${HEAD_SHA}:${path}" >"$workdir/marker-blob" || die "Could not read ${HEAD_SHA}:${path} while checking conflict markers."
+            if grep -E "$MARKER_RE" "$workdir/marker-blob" >/dev/null; then printf '%s\n' "$path" >>"$marker_hits"; fi
+          done <"$workdir/marker-names.z"
+          [[ "$github_bad" -eq 0 ]] || emit_error "$approval_msg"
           if [[ -s "$marker_hits" ]]; then
             marker_bad=1
-            while IFS= read -r path; do
-              esc=$(printf '%s' "Conflict marker in ${path}" | tr '\n\r' '  ' | sed 's/%/%25/g')
-              printf '::error::%s\n' "$esc"
-              printf 'conflict marker: %s\n' "$path"
-            done <"$marker_hits"
+            while IFS= read -r path; do emit_error "Conflict marker in ${path}"; printf 'conflict marker: %s\n' "$path"; done <"$marker_hits"
           else
             printf 'No conflict markers.\n'
           fi
-          if [[ "$github_bad" -eq 1 ]]; then
-            esc=$(printf '%s' "$approval_msg" | tr '\n\r' '  ' | sed 's/%/%25/g')
-            printf '::error::%s\n' "$esc"
-          fi
 
           {
-            printf '%s\n' "## github-guard" ""
-            printf 'PR #%s %s (%s) against %s (%s).\n\n' \
-              "$PR_NUMBER" "$HEAD_REF" "$HEAD_SHA" "$BASE_REF" "$BASE_SHA"
-            printf 'Merge base %s.\n\n' "$MERGE_BASE"
-            if [[ -s "$pr_github" ]]; then
-              printf '%s\n' ".github paths changed:"
-              while IFS= read -r path; do
-                printf -- '- %s\n' "$path"
-              done <"$pr_github"
-            else
-              printf '%s\n' "No .github changes."
-            fi
+            printf '## github-guard\n\nPR #%s %s (%s) against %s (%s). Merge base %s.\n\n' \
+              "$PR_NUMBER" "$HEAD_REF" "$HEAD_SHA" "$BASE_REF" "$BASE_SHA" "$merge_base"
+            if [[ -s "$pr_paths" ]]; then printf '.github paths changed:\n'; sed 's/^/- /' "$pr_paths"; else printf 'No .github changes.\n'; fi
             printf '\n'
-            if [[ -s "$untrusted_file" ]]; then
-              printf '%s\n' "Untrusted .github changes:"
-              jq -sr '.[] | "- \(.ts) \(.login) \(.before) -> \(.after)", (.paths | split("\n")[] | select(length > 0) | "  - \(.)")' \
-                "$untrusted_file"
+            if [[ -s "$untrusted" ]]; then
+              printf 'Untrusted .github changes:\n'
+              jq -sr '.[] | "- \(.ts) \(.login) \(.before) -> \(.after)", (.paths | split("\n")[] | select(length > 0) | "  - \(.)")' "$untrusted"
               printf '\n%s\n' "$approval_msg"
-            elif [[ -s "$pr_github" ]]; then
-              printf 'Untrusted pushes did not touch .github. Those paths came from %s.\n' "$TRUSTED_LOGIN"
+            elif [[ -n "$approval_msg" ]]; then printf '%s\n' "$approval_msg"
+            elif [[ -s "$pr_paths" ]]; then printf 'Untrusted pushes did not touch .github. Those paths came from %s.\n' "$TRUSTED_LOGIN"
             fi
             printf '\n'
-            if [[ -s "$marker_hits" ]]; then
-              printf '%s\n' "Conflict markers:"
-              while IFS= read -r path; do
-                printf -- '- %s\n' "$path"
-              done <"$marker_hits"
-            else
-              printf '%s\n' "No conflict markers."
-            fi
-            printf '\n'
-            if [[ "$github_bad" -eq 1 || "$marker_bad" -eq 1 ]]; then
-              printf '%s\n' 'Result: fail.'
-            else
-              printf '%s\n' 'Result: pass.'
-            fi
-          } >"$summary_file"
-          if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-            cat "$summary_file" >>"$GITHUB_STEP_SUMMARY"
-          fi
+            if [[ -s "$marker_hits" ]]; then printf 'Conflict markers:\n'; sed 's/^/- /' "$marker_hits"; else printf 'No conflict markers.\n'; fi
+            if [[ "$github_bad" -eq 0 && "$marker_bad" -eq 0 ]]; then printf '\nResult: pass.\n'; else printf '\nResult: fail.\n'; fi
+          } >"$workdir/summary.md"
+          [[ -z "${GITHUB_STEP_SUMMARY:-}" ]] || cat "$workdir/summary.md" >>"$GITHUB_STEP_SUMMARY"
           printf '%s\n' "----- step summary -----"
-          cat "$summary_file"
-
-          if [[ "$github_bad" -eq 1 || "$marker_bad" -eq 1 ]]; then
-            exit 1
-          fi
+          cat "$workdir/summary.md"
+          if [[ "$github_bad" -eq 1 || "$marker_bad" -eq 1 ]]; then exit 1; fi
           printf 'github-guard: pass\n'

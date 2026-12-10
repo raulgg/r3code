@@ -53,22 +53,25 @@ jobs:
           git init -q -b scratch; git config core.quotePath false; git remote add origin "https://github.com/${REPO}.git"
           grab() { git cat-file -e "$1^{commit}" 2>/dev/null || git fetch --no-tags --filter=blob:none --depth=1 origin "$1"; }
           HEAD_SHA=$(low "$HEAD_SHA"); BASE_SHA=$(low "$BASE_SHA"); HEAD_REF=${HEAD_REF-}
-          base=$(low "$(gh api "repos/${REPO}/compare/${BASE_SHA}...${HEAD_SHA}" --jq .merge_base_commit.sha)")
+          base=$(gh api "repos/${REPO}/compare/${BASE_SHA}...${HEAD_SHA}" --jq .merge_base_commit.sha)
+          base=$(low "$base"); [[ $base =~ ^[0-9a-f]{40}$ ]] || { err "No merge base for ${BASE_SHA}...${HEAD_SHA}."; exit 1; }
           grab "$base"; grab "$HEAD_SHA"
           git diff --no-renames --name-only "$base" "$HEAD_SHA" -- .github >changed.txt
           same=0; [[ -n ${HEAD_REPO:-} && $(low "$HEAD_REPO") == "$(low "$REPO")" ]] && same=1
           : >bad.txt
           tag=$(printf '%s\n' "$HEAD_REF" | sed -nE 's|^release/merge-(v[0-9]+\.[0-9]+\.[0-9]+)$|\1|p')
           if [[ -s changed.txt && $same -eq 1 && -n $tag ]]; then
-            git fetch --no-tags --depth=1 --filter=blob:none "https://github.com/${UPSTREAM_REPO}" "refs/tags/${tag}:refs/upstream/${tag}" \
-              || { err "Could not fetch ${tag} from ${UPSTREAM_REPO}."; exit 1; }
-            up=$(git rev-parse "refs/upstream/${tag}^{commit}")
-            while IFS= read -r p; do
-              a=$(git ls-tree "$HEAD_SHA" -- "$p" | awk '{print $1,$3}')
-              b=$(git ls-tree "$up" -- "$p" | awk '{print $1,$3}')
-              [[ "$a" == "$b" ]] || printf '%s\n' "$p" >>bad.txt
-            done <changed.txt
-            [[ -s bad.txt ]] || printf 'upstream %s matches every changed .github file\n' "$tag"
+            if git fetch --no-tags --depth=1 --filter=blob:none "https://github.com/${UPSTREAM_REPO}" "refs/tags/${tag}:refs/upstream/${tag}"; then
+              up=$(git rev-parse "refs/upstream/${tag}^{commit}")
+              while IFS= read -r p; do
+                a=$(git ls-tree "$HEAD_SHA" -- "$p" | awk '{print $1,$3}')
+                b=$(git ls-tree "$up" -- "$p" | awk '{print $1,$3}')
+                [[ "$a" == "$b" ]] || printf '%s\n' "$p" >>bad.txt
+              done <changed.txt
+              [[ -s bad.txt ]] || printf 'upstream %s matches every changed .github file\n' "$tag"
+            else
+              printf '%s is not a tag on %s; falling back to the label.\n' "$tag" "$UPSTREAM_REPO"; cp changed.txt bad.txt
+            fi
           elif [[ -s changed.txt ]]; then cp changed.txt bad.txt; fi
           if [[ -s bad.txt && $same -eq 0 ]]; then
             err "This pull request changes .github from a fork. The maintainer should review and merge with an admin bypass."

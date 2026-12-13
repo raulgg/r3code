@@ -1,0 +1,108 @@
+name: R3 GitHub guard
+
+# Fork-only (see FORK.md). pull_request_target runs the base copy, so a PR cannot edit this check.
+# .github passes on release/merge-vX.Y.Z when files match that upstream tag, or by APPROVAL_LABEL after the newest push.
+
+on:
+  pull_request_target:
+    # A retarget keeps the head SHA, so edited must re-run against the new base.
+    types: [opened, synchronize, reopened, labeled, unlabeled, edited]
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+
+concurrency:
+  group: r3-github-guard-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  TRUSTED_LOGIN: raulgg
+  APPROVAL_LABEL: github-changes-ok
+  UPSTREAM_REPO: pingdotgg/t3code
+
+jobs:
+  github-guard:
+    name: github-guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check .github changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name || '' }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          trap 'printf "::error::github-guard failed closed at line %s\n" "$LINENO"; exit 1' ERR
+          trap '[[ -n "${work:-}" ]] && rm -rf "$work"' EXIT
+          RE='^(<<<<<<<|[|]{7}|>>>>>>>)( |$)'
+          low() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+          err() { printf '::error::%s\n' "$(printf '%s' "$1" | tr '\n\r' '  ')"; }
+          # Scoped to this repo. An agent can push tags here, and release tags reuse upstream names.
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+          export GIT_CONFIG_COUNT=1 GIT_TERMINAL_PROMPT=0 \
+            GIT_CONFIG_KEY_0="http.https://github.com/${REPO}.git.extraheader" \
+            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}"
+          work=$(mktemp -d); cd "$work"
+          git init -q -b scratch; git config core.quotePath false; git remote add origin "https://github.com/${REPO}.git"
+          grab() { git cat-file -e "$1^{commit}" 2>/dev/null || git fetch --no-tags --filter=blob:none --depth=1 origin "$1"; }
+          HEAD_SHA=$(low "$HEAD_SHA"); BASE_SHA=$(low "$BASE_SHA"); HEAD_REF=${HEAD_REF-}
+          base=$(gh api "repos/${REPO}/compare/${BASE_SHA}...${HEAD_SHA}" --jq .merge_base_commit.sha)
+          base=$(low "$base"); [[ $base =~ ^[0-9a-f]{40}$ ]] || { err "No merge base for ${BASE_SHA}...${HEAD_SHA}."; exit 1; }
+          grab "$base"; grab "$HEAD_SHA"
+          git diff --no-renames --name-only "$base" "$HEAD_SHA" -- .github >changed.txt
+          same=0; [[ -n ${HEAD_REPO:-} && $(low "$HEAD_REPO") == "$(low "$REPO")" ]] && same=1
+          : >bad.txt
+          tag=$(printf '%s\n' "$HEAD_REF" | sed -nE 's|^release/merge-(v[0-9]+\.[0-9]+\.[0-9]+)$|\1|p')
+          if [[ -s changed.txt && $same -eq 1 && -n $tag ]]; then
+            if git fetch --no-tags --depth=1 --filter=blob:none "https://github.com/${UPSTREAM_REPO}" "refs/tags/${tag}:refs/upstream/${tag}"; then
+              up=$(git rev-parse "refs/upstream/${tag}^{commit}")
+              while IFS= read -r p; do
+                a=$(git ls-tree "$HEAD_SHA" -- "$p" | awk '{print $1,$3}')
+                b=$(git ls-tree "$up" -- "$p" | awk '{print $1,$3}')
+                [[ "$a" == "$b" ]] || printf '%s\n' "$p" >>bad.txt
+              done <changed.txt
+              [[ -s bad.txt ]] || printf 'upstream %s matches every changed .github file\n' "$tag"
+            else
+              printf '%s is not a tag on %s; falling back to the label.\n' "$tag" "$UPSTREAM_REPO"; cp changed.txt bad.txt
+            fi
+          elif [[ -s changed.txt ]]; then cp changed.txt bad.txt; fi
+          if [[ -s bad.txt && $same -eq 0 ]]; then
+            err "This pull request changes .github from a fork. The maintainer should review and merge with an admin bypass."
+          elif [[ -s bad.txt ]]; then
+            push_ts=
+            for i in 1 2 3 4 5 6; do
+              push_ts=$(gh api --paginate --method GET "repos/${REPO}/activity" -f "ref=refs/heads/${HEAD_REF}" -f per_page=100 \
+                --jq ".[] | select((.after // \"\") | ascii_downcase == \"${HEAD_SHA}\") | .timestamp" | sort -r | sed -n 1p)
+              [[ -n $push_ts ]] && break || [[ $i -lt 6 ]] && sleep 10
+            done
+            if [[ -z $push_ts ]]; then err "Activity log has no push of ${HEAD_SHA}."; else
+              on=$(gh api "repos/${REPO}/pulls/${PR_NUMBER}" --jq "[.labels[].name] | index(\"${APPROVAL_LABEL}\") != null")
+              gh api --paginate "repos/${REPO}/issues/${PR_NUMBER}/events" \
+                --jq ".[] | select((.event == \"labeled\" or .event == \"unlabeled\") and (.label.name // \"\") == \"${APPROVAL_LABEL}\") | [(.id // 0 | tostring), .created_at, .event, (.actor.login // \"\")] | @tsv" \
+                >events.tsv
+              ok=$(jq -nr --arg ts "$push_ts" --arg trusted "$TRUSTED_LOGIN" --argjson on "$on" --rawfile lines events.tsv \
+                'def ep: gsub("\\.[0-9]+"; "") | fromdateiso8601;
+                 ($lines | split("\n") | map(select(length > 0) | split("\t")) | sort_by(.[1] | ep)) as $r | ($r | last) as $f
+                 | if ($on | not) or ($r | length) == 0 then "no label-missing"
+                   elif $f[2] != "labeled" then "no latest=" + $f[2]
+                   elif ($f[3] | ascii_downcase) != ($trusted | ascii_downcase) then "no login=" + $f[3]
+                   elif ($f[1] | ep) <= ($ts | ep) then "no stale" else "yes" end')
+              printf 'approval %s\n' "$ok"; [[ "$ok" == yes ]] && : >bad.txt
+            fi
+          fi
+          git diff --no-renames -z --name-only -G"$RE" "$base" "$HEAD_SHA" >marks.z
+          while IFS= read -r -d '' p; do
+            git cat-file -e "${HEAD_SHA}:${p}" 2>/dev/null || continue
+            git show "${HEAD_SHA}:${p}" >blob || exit 1
+            grep -Eq "$RE" blob && printf '%s\n' "$p" >>marks.txt && err "Conflict marker in ${p}"
+          done <marks.z
+          while IFS= read -r p; do [[ -n $p ]] && err "$p"; done <bad.txt
+          if [[ -s bad.txt || -s marks.txt ]]; then printf 'github-guard: fail\n'; exit 1; fi
+          printf 'github-guard: pass\n'

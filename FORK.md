@@ -30,6 +30,23 @@ The certificate is self-signed, so the first macOS install needs `xattr -dr com.
 
 Upstream's own workflows are disabled on this repository; they need T3's runners and secrets.
 
+## UI changes
+
+R3 Code's UI changes live in `apps/web/r3/`, not in `apps/web/src`, so merges never conflict on them. A file at `apps/web/r3/overrides/<path>` replaces `apps/web/src/<path>` when the web app is built. Release builds do this for the desktop app and the web UI that R3 servers serve: `.github/r3/rebrand.mjs` points the web build at `apps/web/r3/vite.config.ts` on the build commit. On `main`, `vp build` still builds upstream's UI.
+
+- Import other app files through `~/`, not relative paths. Importing the replaced file itself gives upstream's version, so an override can wrap it.
+- Type each export as `typeof Upstream.<name>` (see `T3Wordmark.tsx`), so the typecheck fails when upstream's API changes incompatibly. The release runs it before pushing a merge.
+- Write "T3 Code" in copy; branding renames it. Text that upstream doesn't have shows in English in every language.
+- The build fails when a replaced file is moved, deleted, or no longer imported.
+
+To see changes while working on them, run `vp dev --config r3/vite.config.ts` in `apps/web` and paste its Local URL into the desktop app's **View → Use Custom Frontend…** ([guide](docs/user/custom-frontends.md)). Restart it after adding an override.
+
+After merging an upstream tag, check what upstream changed in the files you replaced, since nothing reports a fix you are missing:
+
+```sh
+(cd apps/web/r3/overrides && find . -type f) | sed 's|^\./|apps/web/src/|' | xargs git diff <old tag> <new tag> --
+```
+
 ## Versions
 
 A release version is the T3 Code version it is built on plus R3 Code's own `major.minor.patch`: `0.1.15-r3.0.1.2` is R3 `0.1.2` on T3 Code `0.1.15`. `packages/shared/src/r3Release.ts` holds the rules.
@@ -89,6 +106,7 @@ The remaining edits are a line or two each. If a merge conflicts in one of these
 | `apps/server/package.json`, `packages/client-runtime/package.json`                                                                                                | `@t3tools/provider-grok` dependency                                                                                                                   |
 | `apps/mobile/scripts/sync-context-chip-icons.mjs`, `apps/mobile/src/lib/contextChipIcons.generated.ts`, `apps/mobile/assets/context-chip-icons/provider-grok.png` | mobile chip icon                                                                                                                                      |
 | `scripts/knip-check.ts`, `scripts/release-smoke.ts`                                                                                                               | workspace lists                                                                                                                                       |
+| `knip.jsonc`                                                                                                                                                      | skips `apps/web/r3/` in the unused-file check                                                                                                         |
 | `packages/shared/src/cliRelease.ts`                                                                                                                               | `CLI_RELEASE_REPOSITORY` is this repository (CLI and server self-update, release links)                                                               |
 | `scripts/build-desktop-artifact.ts`                                                                                                                               | desktop update feed falls back to `CLI_RELEASE_REPOSITORY`                                                                                            |
 | `apps/desktop/src/app/DesktopStartupRecovery.ts`                                                                                                                  | startup-recovery link uses `CLI_RELEASES_PAGE_URL`                                                                                                    |

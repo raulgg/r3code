@@ -1,0 +1,48 @@
+// oxlint-disable effecttsgo/node-builtin-import -- Vite loads this config before an Effect runtime exists.
+// R3 Code fork: builds apps/web with the files in ./overrides in place of upstream's. Release
+// builds use this config through .github/r3/rebrand.mjs. See FORK.md.
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+
+import { defineConfig, mergeConfig, type Plugin } from "vite-plus";
+
+import upstreamConfig from "../vite.config";
+
+const webRoot = NodePath.resolve(import.meta.dirname, "..");
+const overridesRoot = NodePath.join(import.meta.dirname, "overrides");
+
+function overridesPlugin(): Plugin {
+  const overrides = new Map(
+    NodeFS.readdirSync(overridesRoot, { recursive: true, encoding: "utf8" })
+      .filter((file) => /\.tsx?$/.test(file))
+      .map((file) => [NodePath.join(webRoot, "src", file), NodePath.join(overridesRoot, file)]),
+  );
+  for (const [upstream, override] of overrides) {
+    if (!NodeFS.existsSync(upstream)) {
+      throw new Error(`${override} replaces ${upstream}, which no longer exists upstream.`);
+    }
+  }
+  const unused = new Set(overrides.values());
+  return {
+    name: "r3code:overrides",
+    enforce: "pre",
+    async resolveId(source, importer, options) {
+      if (!importer || !/^(?:\.|~\/)/.test(source)) return null;
+      const resolved = await this.resolve(source, importer, { ...options, skipSelf: true });
+      const override = resolved && overrides.get(NodePath.normalize(resolved.id));
+      // An override that imports the file it replaces gets upstream's, so it can wrap it.
+      if (!override || NodePath.normalize(importer) === override) return null;
+      unused.delete(override);
+      return override;
+    },
+    generateBundle() {
+      if (unused.size > 0) {
+        this.error(`Nothing imports the files these replace: ${[...unused].join(", ")}`);
+      }
+    },
+  };
+}
+
+export default defineConfig(async (env) =>
+  mergeConfig(await upstreamConfig(env), { root: webRoot, plugins: [overridesPlugin()] }),
+);

@@ -49,6 +49,12 @@ replaceOnce(
   'if (input.stageLabel.trim().toLowerCase() === "latest") {',
   'if (["latest", "beta"].includes(input.stageLabel.trim().toLowerCase())) {',
 );
+// Build the web app with the fork's UI overrides.
+replaceOnce(
+  "apps/web/package.json",
+  '"build": "vp build"',
+  '"build": "vp build --config r3/vite.config.ts"',
+);
 for (const from of ['"T3-Code-${version}-${arch}.${ext}"', '"T3-Code-${arch}.${ext}"']) {
   replaceOnce("scripts/build-desktop-artifact.ts", from, from.replace("T3-Code", "R3-Code"));
 }
@@ -56,6 +62,7 @@ for (const from of ['"T3-Code-${version}-${arch}.${ext}"', '"T3-Code-${arch}.${e
 // 2. Name and mark everywhere in what the desktop, web and CLI builds ship.
 const ROOTS = [
   "apps/web/src",
+  "apps/web/r3/overrides",
   "apps/web/index.html",
   "apps/web/vite.config.ts",
   "apps/web/public/manifest.webmanifest",

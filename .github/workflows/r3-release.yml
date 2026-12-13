@@ -229,6 +229,11 @@ jobs:
           vp run --filter @t3tools/provider-grok test
           (cd packages/shared && vp test run src/r3Release.test.ts)
 
+      - name: Typecheck the fork's UI overrides
+        if: steps.target.outputs.build == 'true'
+        working-directory: apps/web
+        run: vp exec effect-tsgo tsrs --noEmit -p r3
+
       - id: version
         name: Pick R3 version
         if: steps.target.outputs.build == 'true'

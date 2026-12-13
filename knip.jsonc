@@ -114,6 +114,8 @@
       // named subcomponents even before they have callers; the file audit still
       // reports an entire component module when nothing imports it.
       "ignoreIssues": { "src/components/ui/*.tsx": ["exports", "nsExports", "duplicates"] },
+      // R3 Code fork: files here replace upstream's by path, see FORK.md.
+      "ignore": ["r3/**"],
     },
     "apps/docs": {
       // The blume CLI loads its config and component overrides by file name.

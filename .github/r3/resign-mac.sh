@@ -78,7 +78,44 @@ sign "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
 echo "Designated requirement: $(codesign -d -r- "$app" 2>&1 | sed -n 's/^designated => //p')"
 
+# `hdiutil convert` on GitHub's macOS 26 runners fails this installer with
+# "internal error". Creating an image from a folder is what the desktop build
+# already does. A "Resource busy" flake is retried; any other failure moves on
+# to the next format instead of repeating a command that failed the same way.
+run_hdiutil() {
+  local attempt dest="" prev="" arg err="$work/hdiutil.err"
+  for arg in "$@"; do
+    if [[ "$prev" == "-o" ]]; then
+      dest="$arg"
+    fi
+    prev="$arg"
+  done
+  if [[ -z "$dest" && "${1:-}" == "hdiutil" && "${2:-}" == "create" ]]; then
+    for arg in "$@"; do
+      dest="$arg"
+    done
+  fi
+  for attempt in 1 2; do
+    # A failed create leaves the destination, and the next attempt then refuses it.
+    if [[ -n "$dest" && "$dest" == *.dmg ]]; then
+      rm -f "$dest"
+    fi
+    if "$@" >"$err" 2>&1; then
+      cat "$err" >&2 || true
+      return 0
+    fi
+    cat "$err" >&2 || true
+    echo "hdiutil failed (attempt ${attempt}): $*" >&2
+    if ! grep -q "Resource busy" "$err"; then
+      return 1
+    fi
+    sleep $((attempt * 5))
+  done
+  return 1
+}
+
 rm "$zip"
+echo "Packing the signed zip."
 ditto -c -k --sequesterRsrc --keepParent "$app" "$zip"
 if [[ "$notarize" == true ]]; then
   key_path="$work/AuthKey.p8"
@@ -89,17 +126,52 @@ if [[ "$notarize" == true ]]; then
   ditto -c -k --sequesterRsrc --keepParent "$app" "$zip"
 fi
 
-# Swap the app inside the DMG, keeping upstream's installer window layout.
-hdiutil convert "$dmg" -format UDRW -o "$work/rw.dmg" >/dev/null
-hdiutil resize -size "$(($(du -sm "$app" | cut -f1) + 400))m" "$work/rw.dmg"
-mount="$work/mount"
-mkdir -p "$mount"
-hdiutil attach -nobrowse -noverify -noautoopen -mountpoint "$mount" "$work/rw.dmg" >/dev/null
-rm -rf "${mount:?}/$app_name"
-ditto "$app" "$mount/$app_name"
-hdiutil detach "$mount" >/dev/null
-rm "$dmg"
-hdiutil convert "$work/rw.dmg" -format UDZO -imagekey zlib-level=9 -o "$dmg" >/dev/null
+# Rebuild the installer around the signed app, keeping the volume name and
+# Finder layout files (.DS_Store, .background) from upstream's image.
+src_mount="$work/src-mount"
+staging="$work/staging"
+mkdir -p "$src_mount" "$staging"
+echo "Mounting the installer."
+attempt=1
+while true; do
+  hdiutil detach "$src_mount" >/dev/null 2>&1 || true
+  if hdiutil attach -readonly -nobrowse -noverify -noautoopen -mountpoint "$src_mount" "$dmg"; then
+    break
+  fi
+  echo "hdiutil attach failed (attempt ${attempt})" >&2
+  if [[ "$attempt" -eq 3 ]]; then
+    exit 1
+  fi
+  attempt=$((attempt + 1))
+  sleep $((attempt * 3))
+done
+volname="$(diskutil info "$src_mount" | sed -n 's/^[[:space:]]*Volume Name:[[:space:]]*//p' | head -n 1 | sed 's/[[:space:]]*$//')"
+if [[ -z "$volname" ]]; then
+  echo "The installer image has no volume name." >&2
+  exit 1
+fi
+echo "Installer volume: $volname"
+ditto "$src_mount/" "$staging/"
+chmod -R u+w "$staging" || true
+hdiutil detach "$src_mount" || hdiutil detach -force "$src_mount"
+rm -rf "${staging:?}/$app_name"
+ditto "$app" "$staging/$app_name"
+rm -f "$dmg"
+echo "Building the signed installer."
+if ! run_hdiutil hdiutil create -volname "$volname" -srcfolder "$staging" -ov -format UDZO -imagekey zlib-level=9 "$dmg" \
+  && ! run_hdiutil hdiutil create -volname "$volname" -srcfolder "$staging" -ov -format UDZO "$dmg" \
+  && ! run_hdiutil hdiutil create -volname "$volname" -srcfolder "$staging" -ov -format ULFO "$dmg"; then
+  echo "Could not build the installer image." >&2
+  exit 1
+fi
+if [[ ! -f "$dmg" && -f "${dmg}.dmg" ]]; then
+  mv "${dmg}.dmg" "$dmg"
+fi
+if [[ ! -f "$dmg" ]]; then
+  echo "The signed installer was not written." >&2
+  exit 1
+fi
+hdiutil imageinfo "$dmg"
 if [[ "$notarize" == true ]]; then
   xcrun notarytool submit "$dmg" --key "$key_path" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER" --wait
   xcrun stapler staple "$dmg"

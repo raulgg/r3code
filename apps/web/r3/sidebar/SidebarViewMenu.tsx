@@ -1,4 +1,3 @@
-import type { SidebarProjectSortOrder } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { ListFilterIcon } from "lucide-react";
 import * as Schema from "effect/Schema";
@@ -8,7 +7,6 @@ import { updateClientSettings, useClientSettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
 import {
   Menu,
-  MenuCheckboxItem,
   MenuPopup,
   MenuRadioGroup,
   MenuRadioItem,
@@ -21,7 +19,12 @@ import {
 import { SidebarMenuButton } from "~/components/ui/sidebar";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 
-import { CardRowSize, R3_SIDEBAR_VIEW_LAYOUT_EVENT, useR3SidebarView } from "./viewPreferences";
+import {
+  CardRowSize,
+  R3_SIDEBAR_VIEW_LAYOUT_EVENT,
+  type ThreadSort,
+  useR3SidebarView,
+} from "./viewPreferences";
 
 function RadioCheck() {
   return (
@@ -59,32 +62,32 @@ function SubmenuValue(props: { labels: ReadonlyArray<string>; current: string })
   );
 }
 
-const SORT_ORDERS = [
-  "updated_at",
-  "created_at",
+const THREAD_SORTS = [
   "manual",
-] as const satisfies ReadonlyArray<SidebarProjectSortOrder>;
+  "created_at",
+  "updated_at",
+] as const satisfies ReadonlyArray<ThreadSort>;
 
 const ROW_SIZES = CardRowSize.literals;
 const isRowSize = Schema.is(CardRowSize);
 
 /**
- * Sidebar view options beside Search. Grouping, sort, and two-line project rows write the same
- * client settings as Settings. Row size and the Show checkboxes are local to this browser.
+ * Sidebar view options beside Search. Grouping and two-line project rows write the same client
+ * settings as Settings. Status-card row size and thread order stay on this computer. Which items
+ * a row shows comes from Settings → Appearance.
  */
 export function SidebarViewMenu() {
   const gt = useGT();
   const folderMode = useClientSettings((settings) => settings.boringSidebarEnabled);
-  const projectSort = useClientSettings((settings) => settings.sidebarProjectSortOrder);
   const folderDetails = useClientSettings((settings) => settings.boringSidebarMultilineRows);
   const [prefs, patchPrefs] = useR3SidebarView();
   const statusLabel = gt`Status`;
   const projectLabel = gt`Project`;
   const groupLabel = folderMode ? projectLabel : statusLabel;
-  const sortLabels: Record<SidebarProjectSortOrder, string> = {
-    updated_at: gt`Last user message`,
-    created_at: gt`Created at`,
+  const sortLabels: Record<ThreadSort, string> = {
     manual: gt`Manual`,
+    created_at: gt`Created at`,
+    updated_at: gt`Last updated at`,
   };
   const rowSizeLabels: Record<CardRowSize, string> = {
     full: gt`Full`,
@@ -99,7 +102,7 @@ export function SidebarViewMenu() {
     : prefs.rowSize;
   // Grouping and sort change list membership, which Sidebar animates itself; resnapshotting here
   // first would cancel that slide. Only row-height changes need the event.
-  const rowLayoutKey = JSON.stringify([prefs.rowSize, prefs.agentIcon, folderDetails]);
+  const rowLayoutKey = JSON.stringify([prefs.rowSize, folderDetails]);
   useLayoutEffect(() => {
     window.dispatchEvent(new CustomEvent(R3_SIDEBAR_VIEW_LAYOUT_EVENT, { detail: rowLayoutKey }));
   }, [rowLayoutKey]);
@@ -166,23 +169,22 @@ export function SidebarViewMenu() {
           <MenuSubTrigger>
             <span className="flex min-w-0 flex-1 items-center gap-3">
               {gt`Sort by`}
-              <SubmenuValue current={sortLabels[projectSort]} labels={Object.values(sortLabels)} />
+              <SubmenuValue
+                current={sortLabels[prefs.threadSort]}
+                labels={Object.values(sortLabels)}
+              />
             </span>
           </MenuSubTrigger>
           <MenuSubPopup>
             <MenuRadioGroup
-              value={projectSort}
+              value={prefs.threadSort}
               onValueChange={(value) => {
-                const order = SORT_ORDERS.find((candidate) => candidate === value);
+                const order = THREAD_SORTS.find((candidate) => candidate === value);
                 if (order === undefined) return;
-                void updateClientSettings(
-                  order === "manual"
-                    ? { sidebarProjectSortOrder: order }
-                    : { sidebarProjectSortOrder: order, sidebarThreadSortOrder: order },
-                );
+                patchPrefs({ threadSort: order });
               }}
             >
-              {SORT_ORDERS.map((order) => (
+              {THREAD_SORTS.map((order) => (
                 <MenuRadioItem key={order} value={order}>
                   <span className="flex items-center gap-3">
                     {sortLabels[order]}
@@ -224,35 +226,6 @@ export function SidebarViewMenu() {
                 </MenuRadioItem>
               ))}
             </MenuRadioGroup>
-          </MenuSubPopup>
-        </MenuSub>
-        <MenuSub>
-          <MenuSubTrigger>{gt`Show`}</MenuSubTrigger>
-          <MenuSubPopup>
-            <MenuCheckboxItem
-              checked={prefs.projectIcon}
-              disabled={folderMode}
-              indicatorPlacement="end"
-              onCheckedChange={(checked) => patchPrefs({ projectIcon: Boolean(checked) })}
-            >
-              {gt`Project icon`}
-            </MenuCheckboxItem>
-            <MenuCheckboxItem
-              checked={prefs.projectName}
-              disabled={folderMode}
-              indicatorPlacement="end"
-              onCheckedChange={(checked) => patchPrefs({ projectName: Boolean(checked) })}
-            >
-              {gt`Project name`}
-            </MenuCheckboxItem>
-            <MenuCheckboxItem
-              checked={prefs.agentIcon}
-              disabled={folderMode && !folderDetails}
-              indicatorPlacement="end"
-              onCheckedChange={(checked) => patchPrefs({ agentIcon: Boolean(checked) })}
-            >
-              {gt`Agent icon`}
-            </MenuCheckboxItem>
           </MenuSubPopup>
         </MenuSub>
       </MenuPopup>

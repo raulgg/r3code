@@ -43,6 +43,23 @@ function overridesPlugin(): Plugin {
   };
 }
 
+// Sort by reads this browser's thread order. The wrapper imports the real module by a relative
+// path, so sending that file back through this specifier would resolve it to itself.
+function threadListPlugin(): Plugin {
+  const wrapper = NodePath.normalize(
+    NodePath.join(import.meta.dirname, "sidebar", "partitionThreadList.ts"),
+  );
+  return {
+    name: "r3code:thread-list",
+    enforce: "pre",
+    resolveId(source, importer) {
+      if (source !== "@t3tools/client-runtime/state/thread-list") return null;
+      if (importer !== undefined && NodePath.normalize(importer) === wrapper) return null;
+      return wrapper;
+    },
+  };
+}
+
 function includeR3UnitTests(config: { test?: { projects?: unknown } }) {
   const projects = config.test?.projects;
   if (!Array.isArray(projects)) return;
@@ -59,7 +76,7 @@ function includeR3UnitTests(config: { test?: { projects?: unknown } }) {
 export default defineConfig(async (env) => {
   const config = mergeConfig(await upstreamConfig(env), {
     root: webRoot,
-    plugins: [overridesPlugin()],
+    plugins: [overridesPlugin(), threadListPlugin()],
   });
   includeR3UnitTests(config);
   return config;

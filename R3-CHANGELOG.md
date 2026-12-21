@@ -15,6 +15,18 @@ A release version is the T3 Code version plus R3 Code's own version: `0.1.15-r3.
 
 <!-- New entries go under the next R3 version's heading (r3.A.B.C), as Added, Changed, or Fixed. When T3 Code ships the same change, keep the entry and append "(in T3 Code since vX.Y.Z)". -->
 
+## r3.0.1.4
+
+### Changed
+
+- **Sidebar view menu.** Show is gone. Project icon, project name, and the agent icon follow Settings → Appearance. The menu keeps Group by, Sort by, and Row size.
+- **Sort by** orders the threads in the sidebar: Manual, Created at, or Last updated at, on this computer. It no longer changes project order. Project order stays in Settings → General.
+- **Group by project.** Manual sort orders the threads inside each project, and dragging a row rearranges them. Thread groups stay above the project folders. Pin, snooze, and settle work the same way they do under Group by status. A time sort keeps every thread group above the other threads.
+
+### Fixed
+
+- **Group by project.** Dragging a thread or a thread group no longer pulls the first thread in a project up over the project name.
+
 ## r3.0.1.3
 
 ### Changed

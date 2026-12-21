@@ -1,8 +1,7 @@
-import {
-  withoutSidebarRowItem,
-  type SidebarRowLayout,
-  type SidebarRowLine,
-  type SidebarRowToken,
+import type {
+  SidebarRowLayout,
+  SidebarRowLine,
+  SidebarRowToken,
 } from "@t3tools/client-runtime/thread-row-layout";
 
 import type { R3SidebarView } from "./viewPreferences";
@@ -63,29 +62,14 @@ function oneLine(layout: SidebarRowLayout): SidebarRowLayout {
   };
 }
 
-function withoutHiddenItems(layout: SidebarRowLayout, prefs: R3SidebarView): SidebarRowLayout {
-  let next = layout;
-  if (!prefs.projectIcon) next = withoutSidebarRowItem(next, "projectIcon");
-  if (!prefs.projectName) next = withoutSidebarRowItem(next, "projectName");
-  if (!prefs.agentIcon) next = withoutSidebarRowItem(next, "agents");
-  return next;
-}
-
-/** Applies the sidebar view menu to one row. Returns `layout` unchanged when the view does not. */
+/** Applies row size to one status card. Project rows and the items on them stay as Appearance saved them. */
 export function applySidebarView(
   layout: SidebarRowLayout,
   variant: SidebarViewVariant,
   prefs: R3SidebarView,
 ): SidebarRowLayout {
-  if (variant === "outline" || variant === "slim") return layout;
-  if (variant === "folder" || variant === "folder-multiline") {
-    return prefs.agentIcon ? layout : withoutSidebarRowItem(layout, "agents");
-  }
-  const sized =
-    prefs.rowSize === "oneLine"
-      ? oneLine(layout)
-      : prefs.rowSize === "compact"
-        ? withoutDetailsLine(layout)
-        : layout;
-  return withoutHiddenItems(sized, prefs);
+  if (variant !== "card") return layout;
+  if (prefs.rowSize === "oneLine") return oneLine(layout);
+  if (prefs.rowSize === "compact") return withoutDetailsLine(layout);
+  return layout;
 }

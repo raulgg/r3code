@@ -187,6 +187,13 @@ export function createSidebarSortingStrategy(input: {
   snoozedThreadCount?: number;
   cardHeight?: number;
   slimHeight?: number;
+  /**
+   * Project folders paint a header between rows. That header is not a sortable item, so a top
+   * rebuilt from row heights alone sits above the measured row and the first thread covers the
+   * project name. Offsets then start from the packed position: a row stays put until its place
+   * among the sortable rows changes.
+   */
+  stableGaps?: boolean;
 }): SortingStrategy {
   if (input.enabled === false) return () => stationary;
   const { items } = input;
@@ -349,6 +356,28 @@ export function createSidebarSortingStrategy(input: {
             lastRect.bottom - rects[0].top - heights.reduce((sum, height) => sum + height + 1, -1),
           )
         : 0;
+    // Where each measured row sits when packed with the same rules and no reorder. Folder
+    // headers live in the gap between rect.top and this origin.
+    const packedOrigin = new Map<number, number>();
+    if (input.stableGaps) {
+      let packed = rects[0].top;
+      let space = shelfSpace;
+      for (const [index, item] of items.entries()) {
+        const rect = rects[index];
+        if (!rect) continue;
+        if (isShelfHeader(item)) {
+          packed += space;
+          space = 0;
+        }
+        packedOrigin.set(index, packed);
+        const height =
+          item.kind === "marker" &&
+          (item.marker === "pinned-header" || item.marker === "pinned-divider")
+            ? rect.height - 1
+            : rect.height;
+        packed += height + 1;
+      }
+    }
     const result = items.map(() => hidden);
     let top = rects[0].top;
     for (const [projectedIndex, item] of projected.entries()) {
@@ -358,7 +387,8 @@ export function createSidebarSortingStrategy(input: {
       }
       const index = indices.get(sidebarListItemId(item));
       const rect = index === undefined ? undefined : rects[index];
-      if (index !== undefined && rect) result[index] = offsetBy(top - rect.top);
+      const origin = index === undefined ? undefined : packedOrigin.get(index);
+      if (index !== undefined && rect) result[index] = offsetBy(top - (origin ?? rect.top));
       top += heights[projectedIndex]! + 1;
     }
     result[activeIndex] = stationary;

@@ -13,5 +13,11 @@ export const SortableThreadRow: typeof Upstream.SortableThreadRow = (props) => {
     () => applySidebarView(props.layout, props.variant, view),
     [props.layout, props.variant, view],
   );
-  return <Upstream.SortableThreadRow {...props} layout={layout} />;
+  return (
+    <Upstream.SortableThreadRow
+      {...props}
+      layout={layout}
+      sortableDisabled={props.sortableDisabled || view.threadSort !== "manual"}
+    />
+  );
 };

@@ -17,10 +17,11 @@ const STORAGE_KEY = "r3.sidebarView";
 export const CardRowSize = Schema.Literals(["full", "compact", "oneLine"]);
 export type CardRowSize = typeof CardRowSize.Type;
 
-/**
- * r3.0.1.2 stored collapsed rows and a details-line flag instead of row size.
- * Agent position `none` hid the icon only on a one-line card with no details line.
- */
+/** Thread order on this computer. Project order stays in Settings. */
+export const ThreadSort = Schema.Literals(["manual", "created_at", "updated_at"]);
+export type ThreadSort = typeof ThreadSort.Type;
+
+/** r3.0.1.2 stored collapsed rows and a details-line flag instead of row size. */
 export function migrateSidebarViewJson(raw: string): string {
   let parsed: unknown;
   try {
@@ -31,28 +32,16 @@ export function migrateSidebarViewJson(raw: string): string {
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return raw;
   const record = parsed as Record<string, unknown>;
   if ("rowSize" in record) return raw;
-  if (!("collapsedRows" in record || "cardDetailsLine" in record || "folderAgentIcon" in record)) {
-    return raw;
-  }
+  if (!("collapsedRows" in record || "cardDetailsLine" in record)) return raw;
   let rowSize: CardRowSize = "full";
   if (record.collapsedRows === true) rowSize = "oneLine";
   else if (record.cardDetailsLine === false) rowSize = "compact";
-  const position = typeof record.agentIconPosition === "string" ? record.agentIconPosition : "none";
-  const hiddenOnOneLine =
-    rowSize === "oneLine" && record.cardDetailsLine === false && position === "none";
-  return JSON.stringify({
-    rowSize,
-    projectIcon: record.projectIcon !== false,
-    projectName: record.projectName !== false,
-    agentIcon: record.folderAgentIcon !== false && !hiddenOnOneLine,
-  });
+  return JSON.stringify({ rowSize });
 }
 
 const R3SidebarViewSchema = Schema.Struct({
   rowSize: CardRowSize.pipe(Schema.withDecodingDefault(Effect.succeed("full" as const))),
-  projectIcon: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
-  projectName: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
-  agentIcon: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  threadSort: ThreadSort.pipe(Schema.withDecodingDefault(Effect.succeed("manual" as const))),
 });
 export type R3SidebarView = typeof R3SidebarViewSchema.Type;
 
@@ -80,7 +69,7 @@ function decodeView(raw: string | null): R3SidebarView {
   return decodeSidebarView(migrated);
 }
 
-function readView(): R3SidebarView {
+export function readR3SidebarView(): R3SidebarView {
   const raw = rawView();
   if (cache?.raw !== raw) {
     cache = { raw, view: decodeView(raw) };
@@ -92,7 +81,7 @@ function patchView(patch: Partial<R3SidebarView>): void {
   // Write the whole view. A function update would re-read the old blob and drop the migration.
   writeLocalStorageValue(
     STORAGE_KEY,
-    { ...readView(), ...patch },
+    { ...readR3SidebarView(), ...patch },
     DEFAULT_R3_SIDEBAR_VIEW,
     R3SidebarViewSchema,
   );
@@ -103,6 +92,6 @@ function subscribe(onStoreChange: () => void) {
 }
 
 export function useR3SidebarView() {
-  const view = useSyncExternalStore(subscribe, readView, readView);
+  const view = useSyncExternalStore(subscribe, readR3SidebarView, readR3SidebarView);
   return [view, patchView] as const;
 }

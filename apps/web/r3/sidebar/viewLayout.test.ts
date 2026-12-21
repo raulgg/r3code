@@ -16,21 +16,9 @@ describe("applySidebarView", () => {
   it("returns the same layout when the view changes nothing for that row", () => {
     expect(applySidebarView(layout, "card", view())).toBe(layout);
     expect(applySidebarView(layout, "outline", view({ rowSize: "oneLine" }))).toBe(layout);
-    expect(applySidebarView(layout, "slim", view({ projectIcon: false }))).toBe(layout);
-    expect(applySidebarView(layout, "folder", view({ projectName: false }))).toBe(layout);
-  });
-
-  it("hides project and agent items on a full card", () => {
-    const next = applySidebarView(
-      layout,
-      "card",
-      view({ projectIcon: false, projectName: false, agentIcon: false }),
-    );
-    expect(ids(next.top)).toEqual(["spacer", "time"]);
-    expect(ids(next.hidden)).toEqual(
-      expect.arrayContaining(["projectIcon", "projectName", "agents"]),
-    );
-    expect(ids(next.middle)).toEqual(ids(layout.middle));
+    expect(applySidebarView(layout, "slim", view({ rowSize: "compact" }))).toBe(layout);
+    expect(applySidebarView(layout, "folder", view({ rowSize: "oneLine" }))).toBe(layout);
+    expect(applySidebarView(layout, "folder-multiline", view({ rowSize: "compact" }))).toBe(layout);
   });
 
   it("keeps the title when Compact finds it on the bottom line", () => {
@@ -64,20 +52,5 @@ describe("applySidebarView", () => {
     expect(ids(next.middle)).toEqual([]);
     expect(ids(next.bottom)).toEqual([]);
     expect(next.keepLines).toEqual([]);
-  });
-
-  it("applies the Show items to one-line cards", () => {
-    const next = applySidebarView(
-      layout,
-      "card",
-      view({ rowSize: "oneLine", projectName: false, agentIcon: false }),
-    );
-    expect(ids(next.top)).toEqual(["projectIcon", "title", "time"]);
-  });
-
-  it("hides the provider icon on project rows", () => {
-    const next = applySidebarView(layout, "folder-multiline", view({ agentIcon: false }));
-    expect(ids(next.bottom)).not.toContain("agents");
-    expect(ids(next.hidden)).toContain("agents");
   });
 });

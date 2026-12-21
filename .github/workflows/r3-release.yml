@@ -160,6 +160,8 @@ jobs:
           require packages/shared/package.json '"./r3Release"' "The @t3tools/shared/r3Release export is gone."
           require apps/web/src/versionSkew.ts isR3Version "Version mismatch no longer compares R3 releases."
           require apps/web/src/components/sidebar/SidebarProjectScopeMenu.tsx '<FolderIcon className="size-4" />' "The project picker uses the filter icon again; keep FolderIcon."
+          require apps/web/src/components/Sidebar.tsx 'from "./sidebar/folderThreadLayout"' "Sidebar no longer asks folderThreadLayout how project folders present threads."
+          require apps/web/src/components/Sidebar.tsx 'stableGaps={projectFolders !== null}' "Folder drags translate threads across the project headers again."
           require apps/web/src/components/sidebar/updateEverything.logic.ts isR3Version "Update everything follows npm instead of R3 releases."
           require apps/server/src/cloud/selfUpdate.ts resolveR3UpdateTarget "Plain T3 update requests no longer map to R3 releases."
 
@@ -235,7 +237,7 @@ jobs:
         working-directory: apps/web
         run: |
           vp exec effect-tsgo tsrs --noEmit -p r3
-          vp test run --config r3/vite.config.ts r3/sidebar/viewLayout.test.ts r3/sidebar/viewPreferences.test.ts
+          vp test run --config r3/vite.config.ts r3/sidebar/viewLayout.test.ts r3/sidebar/viewPreferences.test.ts r3/sidebar/threadOrder.test.ts r3/sidebar/folderThreads.test.ts
 
       - id: version
         name: Pick R3 version

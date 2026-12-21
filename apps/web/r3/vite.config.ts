@@ -43,6 +43,24 @@ function overridesPlugin(): Plugin {
   };
 }
 
-export default defineConfig(async (env) =>
-  mergeConfig(await upstreamConfig(env), { root: webRoot, plugins: [overridesPlugin()] }),
-);
+function includeR3UnitTests(config: { test?: { projects?: unknown } }) {
+  const projects = config.test?.projects;
+  if (!Array.isArray(projects)) return;
+  for (const project of projects) {
+    if (typeof project !== "object" || project === null || !("test" in project)) continue;
+    const test = project.test;
+    if (typeof test !== "object" || test === null) continue;
+    if (!("name" in test) || test.name !== "unit") continue;
+    if (!("include" in test) || !Array.isArray(test.include)) continue;
+    test.include = [...test.include, "r3/**/*.test.ts"];
+  }
+}
+
+export default defineConfig(async (env) => {
+  const config = mergeConfig(await upstreamConfig(env), {
+    root: webRoot,
+    plugins: [overridesPlugin()],
+  });
+  includeR3UnitTests(config);
+  return config;
+});

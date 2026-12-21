@@ -15,6 +15,16 @@ A release version is the T3 Code version plus R3 Code's own version: `0.1.15-r3.
 
 <!-- New entries go under the next R3 version's heading (r3.A.B.C), as Added, Changed, or Fixed. When T3 Code ships the same change, keep the entry and append "(in T3 Code since vX.Y.Z)". -->
 
+## r3.0.1.3
+
+### Changed
+
+- **Sidebar view menu.** The menu no longer adds or removes rows. Row size is Full, Compact, or One line, and Show is project icon, project name, and agent icon. Choices that do not apply to the current grouping stay put and are greyed out. The working section toggle is no longer in this menu; it stays in Settings → General.
+
+### Fixed
+
+- **Project picker icon.** The project picker beside Search shows a folder icon, so it no longer looks like a second copy of the view menu's filter button.
+
 ## r3.0.1.2
 
 ### Added

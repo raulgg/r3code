@@ -21,11 +21,7 @@ import {
 import { SidebarMenuButton } from "~/components/ui/sidebar";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 
-import {
-  AgentIconPosition,
-  R3_SIDEBAR_VIEW_LAYOUT_EVENT,
-  useR3SidebarView,
-} from "./viewPreferences";
+import { CardRowSize, R3_SIDEBAR_VIEW_LAYOUT_EVENT, useR3SidebarView } from "./viewPreferences";
 
 function RadioCheck() {
   return (
@@ -69,21 +65,19 @@ const SORT_ORDERS = [
   "manual",
 ] as const satisfies ReadonlyArray<SidebarProjectSortOrder>;
 
-const AGENT_POSITIONS = AgentIconPosition.literals;
-const isAgentIconPosition = Schema.is(AgentIconPosition);
+const ROW_SIZES = CardRowSize.literals;
+const isRowSize = Schema.is(CardRowSize);
 
 /**
- * Sidebar view options beside Search. Grouping, sort, the working section, and two-line folder
- * rows write the same client settings as Settings. The other rows are local to this browser.
+ * Sidebar view options beside Search. Grouping, sort, and two-line project rows write the same
+ * client settings as Settings. Row size and the Show checkboxes are local to this browser.
  */
 export function SidebarViewMenu() {
   const gt = useGT();
   const folderMode = useClientSettings((settings) => settings.boringSidebarEnabled);
   const projectSort = useClientSettings((settings) => settings.sidebarProjectSortOrder);
-  const workingShelf = useClientSettings((settings) => settings.sidebarWorkingShelfEnabled);
   const folderDetails = useClientSettings((settings) => settings.boringSidebarMultilineRows);
   const [prefs, patchPrefs] = useR3SidebarView();
-  const detailsOn = folderMode ? folderDetails : prefs.cardDetailsLine;
   const statusLabel = gt`Status`;
   const projectLabel = gt`Project`;
   const groupLabel = folderMode ? projectLabel : statusLabel;
@@ -92,18 +86,20 @@ export function SidebarViewMenu() {
     created_at: gt`Created at`,
     manual: gt`Manual`,
   };
-  const afterDetails = gt`After details`;
-  const noneLabel = gt`None`;
-  const agentLabels: Record<AgentIconPosition, string> = {
-    beforeProject: gt`Before project`,
-    beforeThread: gt`Before thread`,
-    beforeTime: gt`Before time`,
-    afterTime: gt`After time`,
-    none: detailsOn ? afterDetails : noneLabel,
+  const rowSizeLabels: Record<CardRowSize, string> = {
+    full: gt`Full`,
+    compact: gt`Compact`,
+    oneLine: gt`One line`,
   };
-  // Grouping, sort, and the working section change list membership, which Sidebar animates itself;
-  // resnapshotting here first would cancel that slide. Only row-height changes need the event.
-  const rowLayoutKey = JSON.stringify([prefs, folderDetails]);
+  // Project rows are Full (two lines) or One line. Compact is a status card only.
+  const rowSizeValue: CardRowSize = folderMode
+    ? folderDetails
+      ? "full"
+      : "oneLine"
+    : prefs.rowSize;
+  // Grouping and sort change list membership, which Sidebar animates itself; resnapshotting here
+  // first would cancel that slide. Only row-height changes need the event.
+  const rowLayoutKey = JSON.stringify([prefs.rowSize, prefs.agentIcon, folderDetails]);
   useLayoutEffect(() => {
     window.dispatchEvent(new CustomEvent(R3_SIDEBAR_VIEW_LAYOUT_EVENT, { detail: rowLayoutKey }));
   }, [rowLayoutKey]);
@@ -198,93 +194,65 @@ export function SidebarViewMenu() {
           </MenuSubPopup>
         </MenuSub>
         <MenuSub>
+          <MenuSubTrigger>
+            <span className="flex min-w-0 flex-1 items-center gap-3">
+              {gt`Row size`}
+              <SubmenuValue
+                current={rowSizeLabels[rowSizeValue]}
+                labels={ROW_SIZES.map((size) => rowSizeLabels[size])}
+              />
+            </span>
+          </MenuSubTrigger>
+          <MenuSubPopup>
+            <MenuRadioGroup
+              value={rowSizeValue}
+              onValueChange={(value) => {
+                if (!isRowSize(value) || (folderMode && value === "compact")) return;
+                if (folderMode) {
+                  void updateClientSettings({ boringSidebarMultilineRows: value === "full" });
+                  return;
+                }
+                patchPrefs({ rowSize: value });
+              }}
+            >
+              {ROW_SIZES.map((size) => (
+                <MenuRadioItem key={size} disabled={folderMode && size === "compact"} value={size}>
+                  <span className="flex items-center gap-3">
+                    {rowSizeLabels[size]}
+                    <RadioCheck />
+                  </span>
+                </MenuRadioItem>
+              ))}
+            </MenuRadioGroup>
+          </MenuSubPopup>
+        </MenuSub>
+        <MenuSub>
           <MenuSubTrigger>{gt`Show`}</MenuSubTrigger>
           <MenuSubPopup>
             <MenuCheckboxItem
-              checked={workingShelf}
+              checked={prefs.projectIcon}
+              disabled={folderMode}
               indicatorPlacement="end"
-              onCheckedChange={(checked) =>
-                void updateClientSettings({ sidebarWorkingShelfEnabled: Boolean(checked) })
-              }
+              onCheckedChange={(checked) => patchPrefs({ projectIcon: Boolean(checked) })}
             >
-              {gt`Working section`}
+              {gt`Project icon`}
             </MenuCheckboxItem>
-            {folderMode ? null : (
-              <MenuCheckboxItem
-                checked={prefs.projectIcon}
-                indicatorPlacement="end"
-                onCheckedChange={(checked) => patchPrefs({ projectIcon: Boolean(checked) })}
-              >
-                {gt`Project icon`}
-              </MenuCheckboxItem>
-            )}
-            {!folderMode && prefs.collapsedRows ? (
-              <MenuCheckboxItem
-                checked={prefs.projectName}
-                indicatorPlacement="end"
-                onCheckedChange={(checked) => patchPrefs({ projectName: Boolean(checked) })}
-              >
-                {gt`Project name`}
-              </MenuCheckboxItem>
-            ) : null}
             <MenuCheckboxItem
-              checked={detailsOn}
+              checked={prefs.projectName}
+              disabled={folderMode}
               indicatorPlacement="end"
-              onCheckedChange={(checked) => {
-                const on = Boolean(checked);
-                if (folderMode) void updateClientSettings({ boringSidebarMultilineRows: on });
-                else patchPrefs({ cardDetailsLine: on });
-              }}
+              onCheckedChange={(checked) => patchPrefs({ projectName: Boolean(checked) })}
             >
-              {gt`Thread details line`}
+              {gt`Project name`}
             </MenuCheckboxItem>
-            {folderMode ? (
-              <MenuCheckboxItem
-                checked={prefs.folderAgentIcon}
-                indicatorPlacement="end"
-                onCheckedChange={(checked) => patchPrefs({ folderAgentIcon: Boolean(checked) })}
-              >
-                {gt`Agent icon`}
-              </MenuCheckboxItem>
-            ) : (
-              <MenuCheckboxItem
-                checked={prefs.collapsedRows}
-                indicatorPlacement="end"
-                onCheckedChange={(checked) => patchPrefs({ collapsedRows: Boolean(checked) })}
-              >
-                {gt`Collapsed`}
-              </MenuCheckboxItem>
-            )}
-            {!folderMode && prefs.collapsedRows ? (
-              <MenuSub>
-                <MenuSubTrigger>
-                  <span className="flex min-w-0 flex-1 items-center gap-3">
-                    {gt`Agent icon`}
-                    <SubmenuValue
-                      current={agentLabels[prefs.agentIconPosition]}
-                      labels={[...Object.values(agentLabels), afterDetails]}
-                    />
-                  </span>
-                </MenuSubTrigger>
-                <MenuSubPopup>
-                  <MenuRadioGroup
-                    value={prefs.agentIconPosition}
-                    onValueChange={(value) => {
-                      if (isAgentIconPosition(value)) patchPrefs({ agentIconPosition: value });
-                    }}
-                  >
-                    {AGENT_POSITIONS.map((position) => (
-                      <MenuRadioItem key={position} value={position}>
-                        <span className="flex items-center gap-3">
-                          {agentLabels[position]}
-                          <RadioCheck />
-                        </span>
-                      </MenuRadioItem>
-                    ))}
-                  </MenuRadioGroup>
-                </MenuSubPopup>
-              </MenuSub>
-            ) : null}
+            <MenuCheckboxItem
+              checked={prefs.agentIcon}
+              disabled={folderMode && !folderDetails}
+              indicatorPlacement="end"
+              onCheckedChange={(checked) => patchPrefs({ agentIcon: Boolean(checked) })}
+            >
+              {gt`Agent icon`}
+            </MenuCheckboxItem>
           </MenuSubPopup>
         </MenuSub>
       </MenuPopup>

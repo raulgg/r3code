@@ -8,7 +8,7 @@ import { useR3SidebarView } from "../../../sidebar/viewPreferences";
 
 export * from "~/components/sidebar/SidebarDraftBlock";
 
-/** Draft cards size themselves from the layout, so they follow collapsed and details-off cards. */
+/** Draft cards size themselves from the layout, so they follow compact and one-line cards. */
 export const SidebarDraftBlock: typeof Upstream.SidebarDraftBlock = memo(function SidebarDraftBlock(
   props: ComponentProps<typeof Upstream.SidebarDraftBlock>,
 ) {

@@ -9,7 +9,9 @@ name: R3 Release
 # Secrets:
 #   R3_MAC_CERT_P12, R3_MAC_CERT_PASSWORD  macOS signing certificate (base64 .p12)
 #   R3_SYNC_TOKEN                          PAT with contents + workflows write; needed
-#                                          to push merges that touch .github/workflows
+#                                          to push merges that touch .github/workflows.
+#                                          Only the push job gets it, and that job must
+#                                          never install packages or run merged code
 #   R3_APPLE_API_KEY, R3_APPLE_API_KEY_ID, R3_APPLE_API_ISSUER
 #                                          optional; with a Developer ID certificate,
 #                                          the macOS app is also notarized
@@ -48,14 +50,12 @@ jobs:
     if: github.repository == 'raulgg/r3code'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    permissions:
-      contents: write
     outputs:
       build: ${{ steps.target.outputs.build }}
       upstream_tag: ${{ steps.target.outputs.upstream_tag }}
       tag: ${{ steps.version.outputs.tag }}
       version: ${{ steps.version.outputs.version }}
-      ref: ${{ steps.brand.outputs.ref }}
+      tree: ${{ steps.lockfile.outputs.tree }}
       clerk_publishable_key: ${{ steps.public_config.outputs.clerk_publishable_key }}
       clerk_jwt_template: ${{ steps.public_config.outputs.clerk_jwt_template }}
       clerk_cli_oauth_client_id: ${{ steps.public_config.outputs.clerk_cli_oauth_client_id }}
@@ -97,7 +97,7 @@ jobs:
           ref: main
           fetch-depth: 0
           filter: blob:none
-          token: ${{ secrets.R3_SYNC_TOKEN || github.token }}
+          persist-credentials: false
           sparse-checkout: |
             /*
             !/.repos/
@@ -111,25 +111,8 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          # README.md is the fork's own; keep it whenever upstream edits theirs.
-          git config merge.ours.driver true
-          echo "README.md merge=ours" >> .git/info/attributes
-          git fetch --no-tags --filter=blob:none "https://github.com/$UPSTREAM" "refs/tags/$TAG"
           before="$(git rev-parse HEAD)"
-          if ! git merge --no-edit -m "chore: merge upstream $TAG" FETCH_HEAD; then
-            {
-              echo "## Merge conflict with upstream $TAG"
-              echo
-              echo "Merge \`$TAG\` into \`main\` locally (see FORK.md), push, then run this workflow again."
-              echo
-              echo '```'
-              git diff --name-only --diff-filter=U
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-            git merge --abort
-            echo "::error::Merging upstream $TAG conflicts. See the run summary."
-            exit 1
-          fi
+          node .github/r3/merge-upstream.mjs merge "$TAG"
           {
             echo "## Upstream $TAG"
             echo
@@ -218,17 +201,37 @@ jobs:
           require apps/server/src/policy/ManagedPolicy.ts r3ManagedSettings "Agent feedback mode is no longer forced off."
           exit "$failed"
 
+      - name: Setup Vite+
+        if: steps.target.outputs.build == 'true'
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install: "false"
+
+      # Before anything from the merged tree is installed or run: the push job
+      # refuses to publish a tree other than this one.
+      - id: lockfile
+        name: Update lockfile
+        if: steps.target.outputs.build == 'true'
+        run: |
+          set -euo pipefail
+          node .github/r3/merge-upstream.mjs lockfile
+          mkdir "$RUNNER_TEMP/r3-merge"
+          cp pnpm-lock.yaml "$RUNNER_TEMP/r3-merge/"
+          echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+
       - name: Setup dependencies
         if: steps.target.outputs.build == 'true'
         uses: ./.github/actions/setup-ci-deps
         with:
-          install-args: --filter=t3... --filter=@t3tools/web... --filter=@t3tools/desktop... --filter=@t3tools/client-runtime... --filter=@t3tools/provider-grok... --filter=@t3tools/scripts...
+          install-args: --filter=t3... --filter=@t3tools/web... --filter=@t3tools/desktop... --filter=@t3tools/client-runtime... --filter=@t3tools/provider-grok... --filter=@t3tools/scripts... --filter=@t3tools/oxlint-plugin-t3code...
 
-      - name: Typecheck and test Grok Build (Legacy)
+      - name: Typecheck, and test Grok Build (Legacy)
         if: steps.target.outputs.build == 'true'
         run: |
           set -euo pipefail
-          vp run --filter t3 --filter @t3tools/web --filter @t3tools/desktop --filter @t3tools/client-runtime --filter @t3tools/provider-grok --filter @t3tools/shared --filter @t3tools/scripts typecheck
+          # What a re-applied fork edit relies on. Upstream's packages have no typecheck task;
+          # `vp run --filter` skips those without failing.
+          vp exec effect-tsgo vp check --no-fmt --no-lint apps/server apps/web apps/desktop packages scripts
           vp run --filter @t3tools/provider-grok test
           (cd packages/shared && vp test run src/r3Release.test.ts)
 
@@ -267,9 +270,92 @@ jobs:
             echo "relay_url=$(value T3CODE_RELAY_URL)"
           } >> "$GITHUB_OUTPUT"
 
-      - id: push
-        name: Push main
+      # Branding lives only on a build commit, never on main, so upstream merges
+      # never conflict on it. It needs the installed packages, so the push job
+      # gets it as a patch.
+      - name: Prepare R3 branding
         if: steps.target.outputs.build == 'true'
+        run: |
+          set -euo pipefail
+          node .github/r3/rebrand.mjs
+          git add -A
+          git diff --cached --binary HEAD > "$RUNNER_TEMP/r3-merge/branding.patch"
+
+      - name: Upload lockfile and branding
+        if: steps.target.outputs.build == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: r3-merge
+          path: ${{ runner.temp }}/r3-merge
+          if-no-files-found: error
+          retention-days: 1
+
+  # Repeats the merge on a clean machine with main's own script and pushes it. The
+  # token can rewrite this repository, so nothing the sync job installed or ran may
+  # be near it: no dependency setup, caches or merged code here.
+  push:
+    name: Push main
+    needs: [sync]
+    if: needs.sync.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    outputs:
+      ref: ${{ steps.brand.outputs.ref }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: main
+          fetch-depth: 0
+          filter: blob:none
+          token: ${{ secrets.R3_SYNC_TOKEN || github.token }}
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Download lockfile and branding
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: r3-merge
+          path: ${{ runner.temp }}/r3-merge
+
+      - name: Repeat the merge
+        env:
+          UPSTREAM_TAG: ${{ needs.sync.outputs.upstream_tag }}
+          CHECKED_TREE: ${{ needs.sync.outputs.tree }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          cp .github/r3/merge-upstream.mjs "$RUNNER_TEMP/merge-upstream.mjs"
+          node "$RUNNER_TEMP/merge-upstream.mjs" merge "$UPSTREAM_TAG"
+          node "$RUNNER_TEMP/merge-upstream.mjs" lockfile "$RUNNER_TEMP/r3-merge/pnpm-lock.yaml"
+          if [[ "$(git rev-parse 'HEAD^{tree}')" != "$CHECKED_TREE" ]]; then
+            echo "::error::This merge differs from the one the sync job checked. main may have moved; run the release again."
+            exit 1
+          fi
+
+      # The tag keeps the build commit after the branch moves. Its .github must stay
+      # main's: mac_sign runs those scripts with the certificate.
+      - id: brand
+        name: Apply R3 branding on a build commit
+        env:
+          TAG: ${{ needs.sync.outputs.tag }}
+        run: |
+          set -euo pipefail
+          git branch checked
+          git apply --index "$RUNNER_TEMP/r3-merge/branding.patch"
+          if ! git diff --cached --quiet HEAD -- .github; then
+            echo "::error::The branding patch changes .github."
+            exit 1
+          fi
+          git commit --no-verify -q -m "chore: R3 Code branding for $TAG"
+          echo "ref=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Push
         env:
           HAS_SYNC_TOKEN: ${{ secrets.R3_SYNC_TOKEN != '' }}
         run: |
@@ -277,26 +363,12 @@ jobs:
           if [[ "$HAS_SYNC_TOKEN" != "true" ]]; then
             echo "::warning::R3_SYNC_TOKEN is not set; pushing a merge that changes .github/workflows will fail."
           fi
-          git push origin HEAD:main
-
-      # Branding lives only on this build commit, never on main, so upstream merges
-      # never conflict on it. The release tag keeps the commit after the branch moves.
-      - id: brand
-        name: Apply R3 branding on a build commit
-        if: steps.target.outputs.build == 'true'
-        env:
-          TAG: ${{ steps.version.outputs.tag }}
-        run: |
-          set -euo pipefail
-          node .github/r3/rebrand.mjs
-          git add -A
-          git commit --no-verify -q -m "chore: R3 Code branding for $TAG"
+          git push origin checked:main
           git push --force origin HEAD:refs/heads/r3-build
-          echo "ref=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
   build_bundle:
     name: Build JS bundle
-    needs: [sync]
+    needs: [sync, push]
     if: needs.sync.outputs.build == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -310,7 +382,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          ref: ${{ needs.sync.outputs.ref }}
+          ref: ${{ needs.push.outputs.ref }}
           sparse-checkout: |
             /*
             !/.repos/
@@ -354,11 +426,11 @@ jobs:
 
   desktop_mac_arm64:
     name: Desktop macOS arm64
-    needs: [sync, build_bundle]
+    needs: [sync, push, build_bundle]
     uses: ./.github/workflows/release-desktop.yml
     with:
       version: ${{ needs.sync.outputs.version }}
-      ref: ${{ needs.sync.outputs.ref }}
+      ref: ${{ needs.push.outputs.ref }}
       release_channel: stable
       relay_client_tracing: false
       clerk_publishable_key: ${{ needs.sync.outputs.clerk_publishable_key }}
@@ -377,11 +449,11 @@ jobs:
 
   desktop_linux_x64:
     name: Desktop Linux x64
-    needs: [sync, build_bundle]
+    needs: [sync, push, build_bundle]
     uses: ./.github/workflows/release-desktop.yml
     with:
       version: ${{ needs.sync.outputs.version }}
-      ref: ${{ needs.sync.outputs.ref }}
+      ref: ${{ needs.push.outputs.ref }}
       release_channel: stable
       relay_client_tracing: false
       clerk_publishable_key: ${{ needs.sync.outputs.clerk_publishable_key }}
@@ -402,11 +474,11 @@ jobs:
   # waiting for desktop_linux_x64 to upload it.
   desktop_win_x64:
     name: Desktop Windows x64
-    needs: [sync, build_bundle]
+    needs: [sync, push, build_bundle]
     uses: ./.github/workflows/release-desktop.yml
     with:
       version: ${{ needs.sync.outputs.version }}
-      ref: ${{ needs.sync.outputs.ref }}
+      ref: ${{ needs.push.outputs.ref }}
       release_channel: stable
       relay_client_tracing: false
       clerk_publishable_key: ${{ needs.sync.outputs.clerk_publishable_key }}
@@ -425,14 +497,14 @@ jobs:
 
   mac_sign:
     name: Sign macOS app
-    needs: [sync, desktop_mac_arm64]
+    needs: [push, desktop_mac_arm64]
     runs-on: macos-26
     timeout-minutes: 45
     steps:
       - name: Checkout signing scripts
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          ref: ${{ needs.sync.outputs.ref }}
+          ref: ${{ needs.push.outputs.ref }}
           sparse-checkout: .github/r3
 
       - name: Download macOS build
@@ -460,7 +532,7 @@ jobs:
 
   release:
     name: Publish release
-    needs: [sync, desktop_linux_x64, desktop_win_x64, mac_sign]
+    needs: [sync, push, desktop_linux_x64, desktop_win_x64, mac_sign]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -525,7 +597,7 @@ jobs:
           TAG: ${{ needs.sync.outputs.tag }}
           UPSTREAM_TAG: ${{ needs.sync.outputs.upstream_tag }}
           VERSION: ${{ needs.sync.outputs.version }}
-          REF: ${{ needs.sync.outputs.ref }}
+          REF: ${{ needs.push.outputs.ref }}
         run: |
           set -euo pipefail
           r3="${VERSION#*-r3.}"

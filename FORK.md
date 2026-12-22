@@ -10,21 +10,25 @@ Grok Build (Legacy) keeps the `grok` driver kind, so settings, threads, and `~/.
 
 `.github/workflows/r3-release.yml` checks hourly for a new upstream stable tag (`vX.Y.Z`). For each one it:
 
-1. merges the tag into `main` and checks that the fork's touchpoints survived the merge,
-2. applies R3 Code branding on a throwaway build commit (branch `r3-build`),
+1. merges the tag into `main` with `.github/r3/merge-upstream.mjs` and checks that the fork's touchpoints survived the merge,
+2. repeats that merge on a clean machine, pushes it, and applies R3 Code branding on a throwaway build commit (branch `r3-build`),
 3. builds macOS arm64, Windows x64, and Linux x64 AppImage desktop apps plus CLI archives from that commit with upstream's `release-desktop.yml` on GitHub-hosted runners,
 4. signs the macOS app with the fork's certificate (`.github/r3/resign-mac.sh`),
 5. publishes release `vX.Y.Z-r3.A.B.C` on this repository, where the desktop app, CLI, and servers look for updates.
 
-A merge conflict or failed check stops the run before anything is built or pushed; GitHub emails the failure. Resolve it locally (below), push `main`, and run the workflow again (it also retries every hour).
+`merge-upstream.mjs` settles the conflicts a small fork edit causes: it takes upstream's version and puts the fork's lines back. It only does this when the edit is at most 3 lines and the upstream line it replaces is unchanged, so every line in the result is upstream's or already on `main`. It also rebuilds `pnpm-lock.yaml` from upstream's, and refuses any package or checksum upstream doesn't ship.
+
+The merge runs twice because `R3_SYNC_TOKEN` can rewrite this repository. The first job installs packages and runs merged code without the token. The `push` job has the token, runs only git and the fork's own script, and pushes only if its merge is identical to the one that was checked. Never add a dependency install, a cache, or a build step to it.
+
+Any other merge conflict or a failed check stops the run before anything is built or pushed; GitHub emails the failure. Resolve it locally (below), push `main`, and run the workflow again (it also retries every hour).
 
 Secrets on this repository:
 
-| Secret                                                           | Purpose                                                                                                                                                            |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `R3_MAC_CERT_P12`, `R3_MAC_CERT_PASSWORD`                        | macOS signing certificate (base64 `.p12`). Installed apps accept only updates signed by the same certificate, so never replace it without a manual reinstall plan. |
-| `R3_SYNC_TOKEN`                                                  | Fine-grained PAT with Contents and Workflows write on this repository. `GITHUB_TOKEN` cannot push merges that change `.github/workflows`.                          |
-| `R3_APPLE_API_KEY`, `R3_APPLE_API_KEY_ID`, `R3_APPLE_API_ISSUER` | Optional. With a Developer ID certificate in `R3_MAC_CERT_P12`, the macOS app is also notarized.                                                                   |
+| Secret                                                           | Purpose                                                                                                                                                                |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `R3_MAC_CERT_P12`, `R3_MAC_CERT_PASSWORD`                        | macOS signing certificate (base64 `.p12`). Installed apps accept only updates signed by the same certificate, so never replace it without a manual reinstall plan.     |
+| `R3_SYNC_TOKEN`                                                  | Only the `push` job uses it. Fine-grained PAT with Contents and Workflows write on this repository. `GITHUB_TOKEN` cannot push merges that change `.github/workflows`. |
+| `R3_APPLE_API_KEY`, `R3_APPLE_API_KEY_ID`, `R3_APPLE_API_ISSUER` | Optional. With a Developer ID certificate in `R3_MAC_CERT_P12`, the macOS app is also notarized.                                                                       |
 
 The certificate is self-signed, so the first macOS install needs `xattr -dr com.apple.quarantine "/Applications/R3 Code.app"`; updates after that install themselves. Windows shows a SmartScreen warning on first install.
 
@@ -74,26 +78,27 @@ The icons in `.github/r3/brand/` are rendered from `.github/r3/brand-source/r3-a
 ```sh
 git remote add upstream https://github.com/pingdotgg/t3code   # once
 git config remote.origin.tagOpt --no-tags                     # once: R3 release tags reuse upstream tag names
-git config merge.ours.driver true                             # once: with the next line, merges keep the fork's README
-echo "README.md merge=ours" >> .git/info/attributes          # once
 git fetch upstream --tags
-git merge vX.Y.Z
+node .github/r3/merge-upstream.mjs merge vX.Y.Z
+node .github/r3/merge-upstream.mjs lockfile
 vp i
 (cd packages/provider-grok && vp run typecheck && vp run test)
 vp run check:changed HEAD^1
 ```
 
+If the script stops on a conflict it can't settle, it undoes the merge. Run `git merge vX.Y.Z` instead, keep the fork's `README.md`, take upstream's `pnpm-lock.yaml`, and commit before running `lockfile`.
+
 Merge rather than rebase so the fork's changes stay one reviewable diff against upstream (`git diff vX.Y.Z`).
 
 ## Where the fork touches upstream
 
-All adapter logic lives in `packages/provider-grok`, which upstream deleted, so merges never conflict there. When upstream changes a shared API, fix it inside the package (copy a helper locally instead of re-exporting it from a shared package). The release automation lives in fork-only files: `.github/workflows/r3-release.yml` and `.github/r3/`. `README.md` is the fork's own and merges keep it (see the setup above); `R3-CHANGELOG.md` and this file don't exist upstream.
+All adapter logic lives in `packages/provider-grok`, which upstream deleted, so merges never conflict there. When upstream changes a shared API, fix it inside the package (copy a helper locally instead of re-exporting it from a shared package). The release automation lives in fork-only files: `.github/workflows/r3-release.yml` and `.github/r3/`. `README.md` is the fork's own and `merge-upstream.mjs` keeps it; `R3-CHANGELOG.md` and this file don't exist upstream.
 
 R3 Code sends no product usage data. `server.ts` imports `AnalyticsService` from the fork-only `apps/server/src/telemetry/r3NoAnalytics.ts`, a no-op, so upstream's real service (which creates the install ID and posts to `ingest.t3.codes`) stays in the tree but is never built. Agent feedback is hidden as well, since its reports went through that service. Relay client tracing needs credentials that `release-desktop.yml` loads only when `relay_client_tracing` is true, and this workflow passes false.
 
 The "Check the fork survived the merge" step guards this. It fails the release when `server.ts` imports the real service again, when anything else builds it, when a tracking host, key or SDK dependency shows up, or when a file outside its allowlist reads the telemetry opt-outs (`DO_NOT_TRACK`, `T3CODE_TELEMETRY_ENABLED`, `isDoNotTrackSet`, `isRelayTracingEnabled`), since upstream's trackers all honor them. The bundle job also fails if a relay tracing destination is baked into the bundle. When a guard fails, read the code it names: if it sends usage data, route it through `r3NoAnalytics.ts` or switch it off in the fork; if it doesn't, add its path to the allowlist in that step.
 
-The remaining edits are a line or two each. If a merge conflicts in one of these files, keep upstream's version and add the fork's line back:
+The remaining edits are a line or two each. `merge-upstream.mjs` puts them back when a merge conflicts. If it can't, keep upstream's version and add the fork's line back:
 
 | File                                                                                                                                                              | Fork change                                                                                                                                           |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |

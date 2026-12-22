@@ -247,6 +247,8 @@ export function SidebarThreadGroup(props: {
   canPin: boolean;
   /** Pins the threads under the heading, or in Pinned unpins every pinned thread of the group. */
   onPin: (outlineId: string) => void;
+  /** The tree row of the project folder the group nests in. */
+  folderRow: string | undefined;
   /** Dragging the heading moves the group. */
   draggable: boolean;
   /** The drag left the list, so the heading stays in place. */
@@ -385,13 +387,16 @@ export function SidebarThreadGroup(props: {
         type="button"
         data-sidebar-row={id}
         data-sidebar-parent={
-          section === "active" || section === "pinned" ? undefined : `shelf:${section}`
+          props.folderRow ??
+          (section === "active" || section === "pinned" ? undefined : `shelf:${section}`)
         }
         aria-expanded={!collapsed}
         onClick={props.onToggle}
         className={cn(
           // The count ends where the rows' status icons end. A touch screen shows the menu button beside it.
-          "flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md ps-1.5 pe-2.5 any-pointer-coarse:pe-9 text-left text-sm font-medium outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          "flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md pe-2.5 any-pointer-coarse:pe-9 text-left text-sm font-medium outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          // In a folder the chevron sits under the project icon.
+          props.folderRow ? "ps-3" : "ps-1.5",
           active
             ? "text-sidebar-foreground"
             : "text-sidebar-foreground/75 hover:text-sidebar-foreground",

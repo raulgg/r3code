@@ -30,7 +30,10 @@ export function orderSidebarPartition<T extends SortableThread>(
 ): ThreadListPartition<T> {
   if (sort === "manual") {
     if (options?.folderActive !== true) return partition;
-    const activeThreads = arrangeManualFolderActive(partition.activeThreads);
+    const activeThreads = arrangeManualFolderActive(
+      partition.activeThreads,
+      partition.visibleThreads,
+    );
     if (activeThreads === partition.activeThreads) return partition;
     return replaceShelves(partition, {
       pinnedThreads: partition.pinnedThreads,
@@ -86,9 +89,15 @@ function replaceShelves<T>(
 }
 
 /** Project folders list the same active order as Group by status: groups, then loose threads. */
-function arrangeManualFolderActive<T extends SortableThread>(threads: readonly T[]): readonly T[] {
+function arrangeManualFolderActive<T extends SortableThread>(
+  threads: readonly T[],
+  visibleThreads: readonly T[],
+): readonly T[] {
   if (threads.length < 2) return threads;
-  const ordered = adjacentGroupMembers(sortActiveThreadsByOrderKey(threads), true);
+  const ordered = adjacentGroupMembers(
+    sortActiveThreadsByOrderKey(threads, undefined, visibleThreads),
+    true,
+  );
   return sameOrder(ordered, threads) ? threads : ordered;
 }
 

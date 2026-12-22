@@ -15,6 +15,18 @@ A release version is the T3 Code version plus R3 Code's own version: `0.1.15-r3.
 
 <!-- New entries go under the next R3 version's heading (r3.A.B.C), as Added, Changed, or Fixed. When T3 Code ships the same change, keep the entry and append "(in T3 Code since vX.Y.Z)". -->
 
+## r3.0.1.5
+
+### Changed
+
+- **Group by project.** A thread group whose active threads are all in one project now sits inside that project and looks like a group in Group by status, without the project icon on each thread. A group with threads from several projects stays above the projects. It moves into a project when its active threads there are the only ones left.
+- **Group by project, Show more** counts only threads outside a group, so a group is never cut in half.
+- **Dragging in Group by project.** A thread shifts right while the drop would put it in a group, and back left when it would not. Drop a thread on its project's heading to take it out of its group. A group stays in its project, and a grouped thread has to leave its group before you can move it to another project.
+
+### Fixed
+
+- **Group by project.** Project headings slide with the threads around them while you drag. A thread dropped in a group, or taken out of one, stays where you dropped it.
+
 ## r3.0.1.4
 
 ### Changed

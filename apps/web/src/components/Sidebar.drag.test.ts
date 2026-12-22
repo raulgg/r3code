@@ -457,54 +457,6 @@ describe("sidebar drag projection", () => {
     expect(["a", "g1", "g2"].map((id) => lifted.get(id)?.y)).toEqual([111, -83, -83]);
   });
 
-  it("keeps a project folder's first thread under its header while a drag is active", () => {
-    const items: SidebarListItem[] = [
-      pinnedHeader,
-      divider,
-      { kind: "group", key: "heading", section: "active", group: "G" },
-      { kind: "thread", key: "g1", section: "active", group: "G" },
-      thread("a", "active"),
-      thread("b", "active"),
-      settledHeader,
-      marker("settled-placeholder"),
-    ];
-    const headerGap = 40;
-    const shiftBelowHeader = (rects: ReturnType<typeof layout>["rects"], from: number) =>
-      rects.map((rect, index) =>
-        index < from
-          ? rect
-          : { ...rect, top: rect.top + headerGap, bottom: rect.bottom + headerGap },
-      );
-    const from = items.findIndex((item) => sidebarListItemId(item) === "a");
-    const stay = layout(items, "heading", "heading");
-    const staying = createSidebarSortingStrategy({
-      items,
-      settledOrder: [],
-      settledExpanded: true,
-      stableGaps: true,
-    });
-    const stayed = {
-      ...stay,
-      rects: shiftBelowHeader(stay.rects, from),
-    };
-    const yOf = (strategy: SortingStrategy, args: typeof stayed, id: string) =>
-      strategy({
-        ...args,
-        index: items.findIndex((item) => sidebarListItemId(item) === id),
-      })?.y;
-    expect(yOf(staying, stayed, "a")).toBe(0);
-    expect(yOf(staying, stayed, "b")).toBe(0);
-    expect(yOf(staying, stayed, "g1")).toBe(0);
-    const swap = layout(items, "a", "b");
-    const swapping = createSidebarSortingStrategy({
-      items,
-      settledOrder: [],
-      settledExpanded: true,
-      stableGaps: true,
-    });
-    expect(yOf(swapping, { ...swap, rects: shiftBelowHeader(swap.rects, from) }, "b")).toBe(-83);
-  });
-
   // regression: #52953 a group drag counted an empty shelf's hint and lifted the bottom shelves
   it("keeps bottom-pinned shelves in place while a group moves", () => {
     const items: SidebarListItem[] = [

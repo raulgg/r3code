@@ -42,6 +42,7 @@ R3 Code's UI changes live in `apps/web/r3/`, not in `apps/web/src`, so merges ne
 - Type each export as `typeof Upstream.<name>` (see `T3Wordmark.tsx`), so the typecheck fails when upstream's API changes incompatibly. The release runs it before pushing a merge.
 - Write "T3 Code" in copy; branding renames it. Text that upstream doesn't have shows in English in every language.
 - The build fails when a replaced file is moved, deleted, or no longer imported.
+- A package import can be sent to a wrapper in this directory from `r3/vite.config.ts`. `@t3tools/shared/favicon` goes to `favicon.ts`, so chat and preview-tab icons come from DuckDuckGo. The wrapper imports the real module by a relative path and must not call upstream's `faviconUrlForOrigin`, or that Google URL stays in the bundle.
 
 To see changes while working on them, run `vp dev --config r3/vite.config.ts` in `apps/web` and paste its Local URL into the desktop app's **View → Use Custom Frontend…** ([guide](docs/user/custom-frontends.md)). Restart it after adding an override.
 

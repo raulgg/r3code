@@ -20,6 +20,7 @@ A release version is the T3 Code version plus R3 Code's own version: `0.1.15-r3.
 ### Changed
 
 - **Sidebar shortcuts.** Hovering View options or the project filter shows its shortcut, the same way New thread does.
+- **Link icons come from DuckDuckGo.** Icons beside public links, and on preview tabs, are requested from DuckDuckGo instead of Google. A site with no icon shows DuckDuckGo's grey placeholder. Private links still use the generic globe.
 
 ## r3.0.1.6
 

@@ -250,7 +250,7 @@ jobs:
         working-directory: apps/web
         run: |
           vp exec effect-tsgo tsrs --noEmit -p r3
-          vp test run --config r3/vite.config.ts r3/sidebar/viewLayout.test.ts r3/sidebar/viewPreferences.test.ts r3/sidebar/threadOrder.test.ts r3/sidebar/folderThreads.test.ts r3/sidebar/folderDrag.test.ts r3/sidebar/sidebarMenuShortcut.test.ts
+          vp test run --config r3/vite.config.ts r3/favicon.test.ts r3/sidebar/viewLayout.test.ts r3/sidebar/viewPreferences.test.ts r3/sidebar/threadOrder.test.ts r3/sidebar/folderThreads.test.ts r3/sidebar/folderDrag.test.ts r3/sidebar/sidebarMenuShortcut.test.ts
 
       - id: version
         name: Pick R3 version
@@ -414,6 +414,20 @@ jobs:
           # A URL or token, not the bare domain: McpServerIcons.ts mentions axiom.co in a kept doc comment.
           if grep -rlE 'xaat-[A-Za-z0-9]|https://[A-Za-z0-9.-]*axiom\.co' apps/server/dist apps/desktop/dist-electron; then
             echo "::error::Relay tracing destination baked into the bundle (files above). Check that relay tracing credentials stay unset."
+            exit 1
+          fi
+
+      - name: Check link icons do not come from Google
+        run: |
+          set -euo pipefail
+          # Source maps still contain upstream's favicon.ts. Only the shipped scripts count.
+          client=apps/server/dist/client
+          if grep -rEl --include='*.js' 's2/favicons|faviconV2' "$client"; then
+            echo "::error::Chat or preview favicons still call Google."
+            exit 1
+          fi
+          if ! grep -rFq --include='*.js' 'icons.duckduckgo.com/ip3/' "$client"; then
+            echo "::error::The DuckDuckGo favicon URL is missing from the web bundle."
             exit 1
           fi
 

@@ -43,19 +43,17 @@ function overridesPlugin(): Plugin {
   };
 }
 
-// Sort by reads this browser's thread order. The wrapper imports the real module by a relative
-// path, so sending that file back through this specifier would resolve it to itself.
-function threadListPlugin(): Plugin {
-  const wrapper = NodePath.normalize(
-    NodePath.join(import.meta.dirname, "sidebar", "partitionThreadList.ts"),
-  );
+// A wrapper imports the real module by a relative path. Sending that file back through the
+// specifier would resolve it to itself.
+function redirectSpecifier(specifier: string, wrapper: string): Plugin {
+  const target = NodePath.normalize(wrapper);
   return {
-    name: "r3code:thread-list",
+    name: `r3code:redirect:${specifier}`,
     enforce: "pre",
     resolveId(source, importer) {
-      if (source !== "@t3tools/client-runtime/state/thread-list") return null;
-      if (importer !== undefined && NodePath.normalize(importer) === wrapper) return null;
-      return wrapper;
+      if (source !== specifier) return null;
+      if (importer !== undefined && NodePath.normalize(importer) === target) return null;
+      return target;
     },
   };
 }
@@ -76,7 +74,17 @@ function includeR3UnitTests(config: { test?: { projects?: unknown } }) {
 export default defineConfig(async (env) => {
   const config = mergeConfig(await upstreamConfig(env), {
     root: webRoot,
-    plugins: [overridesPlugin(), threadListPlugin()],
+    plugins: [
+      overridesPlugin(),
+      redirectSpecifier(
+        "@t3tools/client-runtime/state/thread-list",
+        NodePath.join(import.meta.dirname, "sidebar", "partitionThreadList.ts"),
+      ),
+      redirectSpecifier(
+        "@t3tools/shared/favicon",
+        NodePath.join(import.meta.dirname, "favicon.ts"),
+      ),
+    ],
   });
   includeR3UnitTests(config);
   return config;

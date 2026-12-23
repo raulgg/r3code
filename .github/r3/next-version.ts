@@ -1,3 +1,5 @@
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- standalone release script: reads the release list from stdin and prints the next version.
+/// <reference types="node" />
 // Prints the next R3 Code version (see FORK.md), or fails when no updater would install it.
 // Usage: gh release list --json tagName,isDraft | node next-version.ts <T3 version> <bump>
 import * as NodeFS from "node:fs";

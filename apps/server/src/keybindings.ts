@@ -108,6 +108,8 @@ const LATE_DEFAULT_KEYBINDINGS: ReadonlyArray<{
   readonly id: string;
   readonly match: KeybindingRule;
   readonly add?: KeybindingRule;
+  /** Do not add, or replace the matched rule, when any saved rule already uses `add`'s key. */
+  readonly addRequiresFreeKey?: boolean;
   readonly replaceWith?: KeybindingRule;
 }> = [
   {
@@ -144,6 +146,22 @@ const LATE_DEFAULT_KEYBINDINGS: ReadonlyArray<{
     add: defaultKeybinding("usage.period.quarter", "mod+alt+4"),
     replaceWith: defaultKeybinding("usage.period.quarter", "mod+shift+4"),
   },
+  // R3: mod+shift+o was a second New thread binding. Saved copies of that exact rule become
+  // the sidebar view menu. A customized chord is left alone.
+  {
+    id: "sidebar.viewOptions:mod+shift+o",
+    match: { key: "mod+shift+o", command: "chat.new", when: "!terminalFocus" },
+    replaceWith: defaultKeybinding("sidebar.viewOptions", "mod+shift+o"),
+  },
+  // R3: mod+shift+p was Pin. It opens the project filter, and pin moves to mod+alt+shift+p.
+  // The move is skipped when that chord is already taken, so a custom binding stays put.
+  {
+    id: "sidebar.projectFilter:mod+shift+p",
+    match: { key: "mod+shift+p", command: "thread.pin", when: "!terminalFocus" },
+    add: defaultKeybinding("thread.pin", "mod+alt+shift+p"),
+    addRequiresFreeKey: true,
+    replaceWith: defaultKeybinding("sidebar.projectFilter", "mod+shift+p"),
+  },
 ];
 
 function keybindingShortcutContext(rule: KeybindingRule): string | null {
@@ -161,6 +179,12 @@ function hasSameShortcutContext(left: KeybindingRule, right: KeybindingRule): bo
   const rightContext = keybindingShortcutContext(right);
   if (!leftContext || !rightContext) return false;
   return leftContext === rightContext;
+}
+
+function hasSameShortcutKey(left: KeybindingRule, right: KeybindingRule): boolean {
+  const leftKey = keybindingShortcutContext({ key: left.key, command: left.command });
+  const rightKey = keybindingShortcutContext({ key: right.key, command: right.command });
+  return leftKey !== null && leftKey === rightKey;
 }
 
 function keybindingRuleFromInput(input: ServerRemoveKeybindingInput): KeybindingRule {
@@ -566,9 +590,10 @@ const make = Effect.gen(function* () {
       const matchedDefaults = pendingLateDefaults.filter(({ match }) =>
         customConfig.some((entry) => isSameKeybindingRule(entry, match)),
       );
-      for (const { add } of matchedDefaults) {
+      for (const { add, addRequiresFreeKey } of matchedDefaults) {
         if (
           add &&
+          !(addRequiresFreeKey && customConfig.some((entry) => hasSameShortcutKey(entry, add))) &&
           !customConfig.some(
             (entry) =>
               hasSameShortcutContext(entry, add) ||

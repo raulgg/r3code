@@ -15,6 +15,12 @@ A release version is the T3 Code version plus R3 Code's own version: `0.1.15-r3.
 
 <!-- New entries go under the next R3 version's heading (r3.A.B.C), as Added, Changed, or Fixed. When T3 Code ships the same change, keep the entry and append "(in T3 Code since vX.Y.Z)". -->
 
+## r3.0.1.6
+
+### Added
+
+- **Sidebar shortcuts.** `Cmd+Shift+O` (`Ctrl+Shift+O`) opens View options. `Cmd+Shift+P` (`Ctrl+Shift+P`) opens the project filter. Pin moves to `Cmd+Option+Shift+P` (`Ctrl+Alt+Shift+P`). A saved keybindings file keeps a chord you changed; the old default chords move on startup.
+
 ## r3.0.1.5
 
 ### Changed

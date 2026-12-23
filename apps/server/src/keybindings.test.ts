@@ -469,10 +469,92 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
         saved.keybindings.filter((rule) => rule.command === added.command),
         SharedKeybindings.compileResolvedKeybindingsConfig([
           { key: "mod+n", command: added.command, when: "!terminalFocus" },
-          { key: "mod+shift+o", command: added.command, when: "!terminalFocus" },
           added,
         ]),
       );
+    }).pipe(Effect.provide(layerKeybindings())),
+  );
+
+  it.effect("gives saved New thread and Pin chords to the sidebar menus", () =>
+    Effect.gen(function* () {
+      const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
+      const customPin = {
+        key: "mod+alt+p",
+        command: "thread.pin",
+        when: "!terminalFocus",
+      } as const;
+      yield* writeKeybindingsConfig(keybindingsConfigPath, [
+        { key: "mod+shift+o", command: "chat.new", when: "!terminalFocus" },
+        { key: "mod+n", command: "chat.new", when: "!terminalFocus" },
+        { key: "mod+shift+p", command: "thread.pin", when: "!terminalFocus" },
+        customPin,
+      ]);
+
+      const keybindings = yield* Keybindings.Keybindings;
+      yield* keybindings.syncDefaultKeybindingsOnStartup;
+      const persisted = yield* readKeybindingsConfig(keybindingsConfigPath);
+
+      assert.deepEqual(
+        persisted.filter((rule) => rule.key === "mod+shift+o" || rule.command === "chat.new"),
+        [
+          { key: "mod+shift+o", command: "sidebar.viewOptions", when: "!terminalFocus" },
+          { key: "mod+n", command: "chat.new", when: "!terminalFocus" },
+        ],
+      );
+      assert.deepEqual(
+        persisted.filter((rule) => rule.command === "thread.pin" || rule.key === "mod+shift+p"),
+        [
+          { key: "mod+alt+shift+p", command: "thread.pin", when: "!terminalFocus" },
+          { key: "mod+shift+p", command: "sidebar.projectFilter", when: "!terminalFocus" },
+          customPin,
+        ],
+      );
+
+      yield* keybindings.syncDefaultKeybindingsOnStartup;
+      assert.deepEqual(yield* readKeybindingsConfig(keybindingsConfigPath), persisted);
+    }).pipe(Effect.provide(layerKeybindings())),
+  );
+
+  it.effect("keeps a customized pin chord and still adds the project filter", () =>
+    Effect.gen(function* () {
+      const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
+      const customPin = { key: "f8", command: "thread.pin" } as const;
+      yield* writeKeybindingsConfig(keybindingsConfigPath, [customPin]);
+
+      const keybindings = yield* Keybindings.Keybindings;
+      yield* keybindings.syncDefaultKeybindingsOnStartup;
+      const persisted = yield* readKeybindingsConfig(keybindingsConfigPath);
+
+      assert.deepEqual(
+        persisted.filter((rule) => rule.command === "thread.pin"),
+        [customPin],
+      );
+      assert.deepEqual(
+        persisted.filter((rule) => rule.command === "sidebar.projectFilter"),
+        [{ key: "mod+shift+p", command: "sidebar.projectFilter", when: "!terminalFocus" }],
+      );
+    }).pipe(Effect.provide(layerKeybindings())),
+  );
+
+  it.effect("leaves pin on mod+shift+p when its new chord is already taken", () =>
+    Effect.gen(function* () {
+      const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
+      const taken = {
+        key: "mod+alt+shift+p",
+        command: "script.custom-action.run",
+      } as const;
+      const pin = { key: "mod+shift+p", command: "thread.pin", when: "!terminalFocus" } as const;
+      yield* writeKeybindingsConfig(keybindingsConfigPath, [pin, taken]);
+
+      const keybindings = yield* Keybindings.Keybindings;
+      yield* keybindings.syncDefaultKeybindingsOnStartup;
+      const persisted = yield* readKeybindingsConfig(keybindingsConfigPath);
+
+      assert.deepEqual(
+        persisted.filter((rule) => rule.key === "mod+shift+p" || rule.key === "mod+alt+shift+p"),
+        [pin, taken],
+      );
+      assert.isFalse(persisted.some((rule) => rule.command === "sidebar.projectFilter"));
     }).pipe(Effect.provide(layerKeybindings())),
   );
 

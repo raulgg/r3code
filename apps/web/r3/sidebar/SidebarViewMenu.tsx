@@ -1,7 +1,7 @@
 import { useGT } from "gt-react";
 import { ListFilterIcon } from "lucide-react";
 import * as Schema from "effect/Schema";
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 import { updateClientSettings, useClientSettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
@@ -18,6 +18,8 @@ import {
 } from "~/components/ui/menu";
 import { SidebarMenuButton } from "~/components/ui/sidebar";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
+
+import { useSidebarMenuShortcut } from "./sidebarMenuShortcut";
 
 import {
   CardRowSize,
@@ -108,127 +110,138 @@ export function SidebarViewMenu() {
   }, [rowLayoutKey]);
 
   const label = gt`View options`;
+  const rootRef = useRef<HTMLDivElement>(null);
+  useSidebarMenuShortcut(
+    "sidebar.viewOptions",
+    () => rootRef.current?.querySelector("button") ?? null,
+  );
   return (
-    <Menu>
-      <SharedTooltipTrigger
-        label={label}
-        render={
-          <MenuTrigger
-            render={
-              <SidebarMenuButton
-                aria-label={label}
-                className="relative size-7 shrink-0 not-pointer-fine:overflow-visible"
-                size="icon"
-                type="button"
-              />
-            }
-          >
-            <ListFilterIcon />
-            <span
-              aria-hidden
-              className="absolute left-1/2 top-1/2 -z-10 size-[max(100%,3rem)] -translate-1/2 pointer-fine:hidden"
-            />
-          </MenuTrigger>
-        }
-      />
-      <MenuPopup
-        align="start"
-        className="min-w-52"
-        finalFocus={(closeType) => closeType === "keyboard"}
-      >
-        <MenuSub>
-          <MenuSubTrigger>
-            <span className="flex min-w-0 flex-1 items-center gap-3">
-              {gt`Group by`}
-              <SubmenuValue current={groupLabel} labels={[statusLabel, projectLabel]} />
-            </span>
-          </MenuSubTrigger>
-          <MenuSubPopup>
-            <MenuRadioGroup
-              value={folderMode ? "folder" : "status"}
-              onValueChange={(value) =>
-                void updateClientSettings({ boringSidebarEnabled: value === "folder" })
+    <div className="contents" ref={rootRef}>
+      <Menu>
+        <SharedTooltipTrigger
+          label={label}
+          render={
+            <MenuTrigger
+              render={
+                <SidebarMenuButton
+                  aria-label={label}
+                  className="relative size-7 shrink-0 not-pointer-fine:overflow-visible"
+                  size="icon"
+                  type="button"
+                />
               }
             >
-              <MenuRadioItem value="status">
-                <span className="flex items-center gap-3">
-                  {statusLabel}
-                  <RadioCheck />
-                </span>
-              </MenuRadioItem>
-              <MenuRadioItem value="folder">
-                <span className="flex items-center gap-3">
-                  {projectLabel}
-                  <RadioCheck />
-                </span>
-              </MenuRadioItem>
-            </MenuRadioGroup>
-          </MenuSubPopup>
-        </MenuSub>
-        <MenuSub>
-          <MenuSubTrigger>
-            <span className="flex min-w-0 flex-1 items-center gap-3">
-              {gt`Sort by`}
-              <SubmenuValue
-                current={sortLabels[prefs.threadSort]}
-                labels={Object.values(sortLabels)}
+              <ListFilterIcon />
+              <span
+                aria-hidden
+                className="absolute left-1/2 top-1/2 -z-10 size-[max(100%,3rem)] -translate-1/2 pointer-fine:hidden"
               />
-            </span>
-          </MenuSubTrigger>
-          <MenuSubPopup>
-            <MenuRadioGroup
-              value={prefs.threadSort}
-              onValueChange={(value) => {
-                const order = THREAD_SORTS.find((candidate) => candidate === value);
-                if (order === undefined) return;
-                patchPrefs({ threadSort: order });
-              }}
-            >
-              {THREAD_SORTS.map((order) => (
-                <MenuRadioItem key={order} value={order}>
-                  <span className="flex items-center gap-3">
-                    {sortLabels[order]}
-                    <RadioCheck />
-                  </span>
-                </MenuRadioItem>
-              ))}
-            </MenuRadioGroup>
-          </MenuSubPopup>
-        </MenuSub>
-        <MenuSub>
-          <MenuSubTrigger>
-            <span className="flex min-w-0 flex-1 items-center gap-3">
-              {gt`Row size`}
-              <SubmenuValue
-                current={rowSizeLabels[rowSizeValue]}
-                labels={ROW_SIZES.map((size) => rowSizeLabels[size])}
-              />
-            </span>
-          </MenuSubTrigger>
-          <MenuSubPopup>
-            <MenuRadioGroup
-              value={rowSizeValue}
-              onValueChange={(value) => {
-                if (!isRowSize(value) || (folderMode && value === "compact")) return;
-                if (folderMode) {
-                  void updateClientSettings({ boringSidebarMultilineRows: value === "full" });
-                  return;
+            </MenuTrigger>
+          }
+        />
+        <MenuPopup
+          align="start"
+          className="min-w-52"
+          finalFocus={(closeType) => closeType === "keyboard"}
+        >
+          <MenuSub>
+            <MenuSubTrigger>
+              <span className="flex min-w-0 flex-1 items-center gap-3">
+                {gt`Group by`}
+                <SubmenuValue current={groupLabel} labels={[statusLabel, projectLabel]} />
+              </span>
+            </MenuSubTrigger>
+            <MenuSubPopup>
+              <MenuRadioGroup
+                value={folderMode ? "folder" : "status"}
+                onValueChange={(value) =>
+                  void updateClientSettings({ boringSidebarEnabled: value === "folder" })
                 }
-                patchPrefs({ rowSize: value });
-              }}
-            >
-              {ROW_SIZES.map((size) => (
-                <MenuRadioItem key={size} disabled={folderMode && size === "compact"} value={size}>
+              >
+                <MenuRadioItem value="status">
                   <span className="flex items-center gap-3">
-                    {rowSizeLabels[size]}
+                    {statusLabel}
                     <RadioCheck />
                   </span>
                 </MenuRadioItem>
-              ))}
-            </MenuRadioGroup>
-          </MenuSubPopup>
-        </MenuSub>
-      </MenuPopup>
-    </Menu>
+                <MenuRadioItem value="folder">
+                  <span className="flex items-center gap-3">
+                    {projectLabel}
+                    <RadioCheck />
+                  </span>
+                </MenuRadioItem>
+              </MenuRadioGroup>
+            </MenuSubPopup>
+          </MenuSub>
+          <MenuSub>
+            <MenuSubTrigger>
+              <span className="flex min-w-0 flex-1 items-center gap-3">
+                {gt`Sort by`}
+                <SubmenuValue
+                  current={sortLabels[prefs.threadSort]}
+                  labels={Object.values(sortLabels)}
+                />
+              </span>
+            </MenuSubTrigger>
+            <MenuSubPopup>
+              <MenuRadioGroup
+                value={prefs.threadSort}
+                onValueChange={(value) => {
+                  const order = THREAD_SORTS.find((candidate) => candidate === value);
+                  if (order === undefined) return;
+                  patchPrefs({ threadSort: order });
+                }}
+              >
+                {THREAD_SORTS.map((order) => (
+                  <MenuRadioItem key={order} value={order}>
+                    <span className="flex items-center gap-3">
+                      {sortLabels[order]}
+                      <RadioCheck />
+                    </span>
+                  </MenuRadioItem>
+                ))}
+              </MenuRadioGroup>
+            </MenuSubPopup>
+          </MenuSub>
+          <MenuSub>
+            <MenuSubTrigger>
+              <span className="flex min-w-0 flex-1 items-center gap-3">
+                {gt`Row size`}
+                <SubmenuValue
+                  current={rowSizeLabels[rowSizeValue]}
+                  labels={ROW_SIZES.map((size) => rowSizeLabels[size])}
+                />
+              </span>
+            </MenuSubTrigger>
+            <MenuSubPopup>
+              <MenuRadioGroup
+                value={rowSizeValue}
+                onValueChange={(value) => {
+                  if (!isRowSize(value) || (folderMode && value === "compact")) return;
+                  if (folderMode) {
+                    void updateClientSettings({ boringSidebarMultilineRows: value === "full" });
+                    return;
+                  }
+                  patchPrefs({ rowSize: value });
+                }}
+              >
+                {ROW_SIZES.map((size) => (
+                  <MenuRadioItem
+                    key={size}
+                    disabled={folderMode && size === "compact"}
+                    value={size}
+                  >
+                    <span className="flex items-center gap-3">
+                      {rowSizeLabels[size]}
+                      <RadioCheck />
+                    </span>
+                  </MenuRadioItem>
+                ))}
+              </MenuRadioGroup>
+            </MenuSubPopup>
+          </MenuSub>
+        </MenuPopup>
+      </Menu>
+    </div>
   );
 }

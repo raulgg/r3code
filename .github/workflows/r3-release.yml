@@ -143,6 +143,14 @@ jobs:
           require packages/shared/package.json '"./r3Release"' "The @t3tools/shared/r3Release export is gone."
           require apps/web/src/versionSkew.ts isR3Version "Version mismatch no longer compares R3 releases."
           require apps/web/src/components/sidebar/SidebarProjectScopeMenu.tsx '<FolderIcon className="size-4" />' "The project picker uses the filter icon again; keep FolderIcon."
+          require apps/web/src/components/ui/combobox.tsx 'data-slot="combobox-trigger"' "The project filter shortcut clicks button[data-slot=combobox-trigger]; that attribute was renamed."
+          require packages/contracts/src/keybindings.ts '"sidebar.projectFilter"' "sidebar.projectFilter was dropped from the keybinding commands."
+          require packages/contracts/src/keybindings.ts '"sidebar.viewOptions"' "sidebar.viewOptions was dropped from the keybinding commands."
+          require packages/shared/src/keybindings.ts 'command: "sidebar.viewOptions"' "mod+shift+o no longer opens the sidebar view menu."
+          require packages/shared/src/keybindings.ts 'command: "sidebar.projectFilter"' "mod+shift+p no longer opens the project filter."
+          require packages/shared/src/keybindings.ts '{ key: "mod+alt+shift+p", command: "thread.pin", when: "!terminalFocus" }' "Pin is no longer mod+alt+shift+p."
+          require apps/server/src/keybindings.ts 'id: "sidebar.viewOptions:mod+shift+o"' "Saved mod+shift+o New thread bindings no longer become the view menu."
+          require apps/server/src/keybindings.ts 'id: "sidebar.projectFilter:mod+shift+p"' "Saved mod+shift+p Pin bindings no longer become the project filter."
           require apps/web/src/components/Sidebar.tsx 'from "./sidebar/folderThreadLayout"' "Sidebar no longer asks folderThreadLayout how project folders present threads."
           require apps/web/src/components/Sidebar.tsx 'resolveFolderDrop(' "Folder drags no longer resolve inside one project; grouped threads can leave their group unseen."
           require apps/web/src/components/sidebar/updateEverything.logic.ts isR3Version "Update everything follows npm instead of R3 releases."
@@ -240,7 +248,7 @@ jobs:
         working-directory: apps/web
         run: |
           vp exec effect-tsgo tsrs --noEmit -p r3
-          vp test run --config r3/vite.config.ts r3/sidebar/viewLayout.test.ts r3/sidebar/viewPreferences.test.ts r3/sidebar/threadOrder.test.ts r3/sidebar/folderThreads.test.ts r3/sidebar/folderDrag.test.ts
+          vp test run --config r3/vite.config.ts r3/sidebar/viewLayout.test.ts r3/sidebar/viewPreferences.test.ts r3/sidebar/threadOrder.test.ts r3/sidebar/folderThreads.test.ts r3/sidebar/folderDrag.test.ts r3/sidebar/sidebarMenuShortcut.test.ts
 
       - id: version
         name: Pick R3 version

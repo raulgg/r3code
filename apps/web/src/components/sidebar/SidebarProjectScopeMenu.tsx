@@ -189,6 +189,13 @@ export function SidebarProjectScopeMenu({
   const pinShortcutLabel = hasPopupContent
     ? shortcutLabelForCommand(keybindings, "thread.pin")
     : null;
+  const triggerLabel = filtered
+    ? gt`${{ projects: projectLabel }} · ${{ environments: environmentLabel }}`
+    : projectLabel;
+  const projectFilterShortcutLabel = shortcutLabelForCommand(keybindings, "sidebar.projectFilter");
+  const triggerTooltip = projectFilterShortcutLabel
+    ? gt`${{ label: triggerLabel }} (${{ shortcut: projectFilterShortcutLabel }})`
+    : triggerLabel;
 
   const handleProjectSettings = (
     event: ReactMouseEvent<HTMLElement> | ReactKeyboardEvent<HTMLInputElement>,
@@ -269,15 +276,7 @@ export function SidebarProjectScopeMenu({
       }}
     >
       <ComboboxTrigger
-        render={
-          <SidebarHeaderIconButton
-            label={
-              filtered
-                ? gt`${{ projects: projectLabel }} · ${{ environments: environmentLabel }}`
-                : projectLabel
-            }
-          />
-        }
+        render={<SidebarHeaderIconButton label={triggerLabel} tooltip={triggerTooltip} />}
       >
         {scopedProjectGroups.length > 1 ? (
           <span className="flex shrink-0">

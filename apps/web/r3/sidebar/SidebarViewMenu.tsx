@@ -1,10 +1,13 @@
+import { useAtomValue } from "@effect/atom-react";
 import { useGT } from "gt-react";
 import { ListFilterIcon } from "lucide-react";
 import * as Schema from "effect/Schema";
 import { useLayoutEffect, useRef } from "react";
 
 import { updateClientSettings, useClientSettings } from "~/hooks/useSettings";
+import { shortcutLabelForCommand } from "~/keybindings";
 import { cn } from "~/lib/utils";
+import { primaryServerKeybindingsAtom } from "~/state/server";
 import {
   Menu,
   MenuPopup,
@@ -110,6 +113,9 @@ export function SidebarViewMenu() {
   }, [rowLayoutKey]);
 
   const label = gt`View options`;
+  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
+  const shortcutLabel = shortcutLabelForCommand(keybindings, "sidebar.viewOptions");
+  const tooltip = shortcutLabel ? gt`View options (${{ shortcut: shortcutLabel }})` : label;
   const rootRef = useRef<HTMLDivElement>(null);
   useSidebarMenuShortcut(
     "sidebar.viewOptions",
@@ -119,7 +125,7 @@ export function SidebarViewMenu() {
     <div className="contents" ref={rootRef}>
       <Menu>
         <SharedTooltipTrigger
-          label={label}
+          label={tooltip}
           render={
             <MenuTrigger
               render={

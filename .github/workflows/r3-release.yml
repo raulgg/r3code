@@ -143,6 +143,8 @@ jobs:
           require packages/shared/package.json '"./r3Release"' "The @t3tools/shared/r3Release export is gone."
           require apps/web/src/versionSkew.ts isR3Version "Version mismatch no longer compares R3 releases."
           require apps/web/src/components/sidebar/SidebarProjectScopeMenu.tsx '<FolderIcon className="size-4" />' "The project picker uses the filter icon again; keep FolderIcon."
+          require apps/web/src/components/sidebar/SidebarProjectScopeMenu.tsx 'shortcutLabelForCommand(keybindings, "sidebar.projectFilter")' "The project filter button no longer shows its shortcut."
+          require apps/web/r3/sidebar/SidebarViewMenu.tsx 'View options (${{ shortcut: shortcutLabel }})' "View options no longer shows its shortcut."
           require apps/web/src/components/ui/combobox.tsx 'data-slot="combobox-trigger"' "The project filter shortcut clicks button[data-slot=combobox-trigger]; that attribute was renamed."
           require packages/contracts/src/keybindings.ts '"sidebar.projectFilter"' "sidebar.projectFilter was dropped from the keybinding commands."
           require packages/contracts/src/keybindings.ts '"sidebar.viewOptions"' "sidebar.viewOptions was dropped from the keybinding commands."

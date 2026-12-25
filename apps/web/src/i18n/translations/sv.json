@@ -23604,5 +23604,8 @@
   "db7510b9fd01d062": "Åsidosättningar",
   "4b0d04596075e4c8": "Alla repon använder standardkontot. Lägg till en åsidosättning för att använda en annan inloggning för en ägare eller ett repo.",
   "1c62629150f90c20": "Alla repon som ägaren har",
-  "d474542c17ada902": "Lägg till åsidosättning"
+  "d474542c17ada902": "Lägg till åsidosättning",
+  "232426c7d27d46d1": "Ordning på leverantörer",
+  "926b9873ccb13c7f": "Ordning på leverantörer",
+  "4604122aacd5a8e2": "Dra en leverantör, eller använd pilknapparna, för att välja ordningen i modellväljaren; leverantörer du lägger till senare hamnar sist."
 }

@@ -23771,5 +23771,8 @@
   "db7510b9fd01d062": "Anulaciones",
   "4b0d04596075e4c8": "Todos los repositorios usan la cuenta predeterminada. Añade una anulación para usar otro inicio de sesión en un propietario o repositorio.",
   "1c62629150f90c20": "Todos los repositorios de este propietario",
-  "d474542c17ada902": "Añadir anulación"
+  "d474542c17ada902": "Añadir anulación",
+  "232426c7d27d46d1": "Orden de proveedores",
+  "926b9873ccb13c7f": "Orden de proveedores",
+  "4604122aacd5a8e2": "Arrastra un proveedor, o usa los botones de flecha, para elegir el orden en el selector de modelos; los proveedores que añadas después van al final."
 }

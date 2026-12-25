@@ -58,6 +58,7 @@ import { ensureLocalApi } from "../../localApi";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { cn } from "../../lib/utils";
 import { resolveAppModelSelectionState } from "../../modelSelection";
+import { byProviderOrder } from "../../providerOrder";
 import {
   useEnvironments,
   usePrimaryEnvironmentId,
@@ -100,6 +101,7 @@ import { Switch } from "../ui/switch";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { AddProviderInstanceDialog } from "./AddProviderInstanceDialog";
+import { ProviderOrderButton } from "./ProviderOrderDialog";
 import { useManagedPolicy } from "~/state/managedPolicy";
 import { ExpandableText } from "./ExpandableText";
 import { IntervalSecondsField } from "./IntervalSecondsField";
@@ -820,6 +822,7 @@ export function EnvironmentProviderSettings({
       });
     }
   }
+  rows.sort(byProviderOrder(settings.providerOrder));
 
   const targetInstanceMissing =
     targetInstanceId !== undefined &&
@@ -1072,6 +1075,7 @@ export function EnvironmentProviderSettings({
           // The ghost button's padding would inset its label, so pull the text to the card edge.
           <div className="-me-2 flex min-w-0 items-center gap-2">
             <ProviderUpdatesAction />
+            <ProviderOrderButton environmentId={environmentId} readOnly={readOnly} rows={rows} />
             <SharedTooltipTrigger
               render={
                 <Button

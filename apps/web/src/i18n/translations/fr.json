@@ -23879,5 +23879,8 @@
   "db7510b9fd01d062": "Remplacements",
   "4b0d04596075e4c8": "Chaque dépôt utilise le compte par défaut. Ajoutez un remplacement pour utiliser un autre identifiant pour un propriétaire ou un dépôt.",
   "1c62629150f90c20": "Tous les dépôts de ce propriétaire",
-  "d474542c17ada902": "Ajouter un remplacement"
+  "d474542c17ada902": "Ajouter un remplacement",
+  "232426c7d27d46d1": "Ordre des fournisseurs",
+  "926b9873ccb13c7f": "Ordre des fournisseurs",
+  "4604122aacd5a8e2": "Faites glisser un fournisseur, ou utilisez les boutons fléchés, pour choisir l’ordre dans le sélecteur de modèle ; les fournisseurs que vous ajoutez ensuite vont à la fin."
 }

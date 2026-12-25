@@ -374,6 +374,7 @@ import {
   useProviderRuntimeModeLimits,
 } from "../../state/runtimeModeLimits";
 import { useComposerProviderModel } from "./useComposerProviderModel";
+import { orderProviderInstancesForDisplay } from "../../providerOrder";
 import { useComposerImageGroups } from "./useComposerImageGroups";
 import { type QueuedMessageStashMove, useComposerStash } from "./useComposerStash";
 import { useComposerContextImport } from "./useComposerContextImport";
@@ -1538,7 +1539,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     showSkillsInSlashMenu: settings.showSkillsInSlashMenu,
     workspaceSkillsScanning,
     questionAttachmentTarget,
-    modelMentions: { instanceEntries: providerInstanceEntries, modelOptionsByInstance },
+    modelMentions: {
+      instanceEntries: orderProviderInstancesForDisplay(
+        providerInstanceEntries,
+        settings.providerOrder,
+      ),
+      modelOptionsByInstance,
+    },
   });
 
   const composerMenuOpen = Boolean(composerTrigger);

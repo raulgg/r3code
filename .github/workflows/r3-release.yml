@@ -210,6 +210,12 @@ jobs:
           require apps/web/src/state/managedPolicy.ts '"R3 Code"' "The usage-data notice says T3 Code collects data again."
           require apps/server/src/environment/ServerEnvironment.ts 'agentFeedback: false' "Agent feedback is offered again; its reports can't reach anyone in R3."
           require apps/server/src/policy/ManagedPolicy.ts r3ManagedSettings "Agent feedback mode is no longer forced off."
+          require packages/contracts/src/settings.ts 'providerOrder: Schema.optionalKey' "The providerOrder settings patch is gone."
+          require packages/contracts/src/settings.ts 'providerOrder: Schema.Array' "The providerOrder server setting is gone."
+          require apps/web/src/components/chat/ProviderModelPicker.tsx orderProviderInstancesForDisplay "Model pickers no longer follow the saved provider order."
+          require apps/web/src/components/chat/ChatComposer.tsx orderProviderInstancesForDisplay "The @ menu no longer follows the saved provider order."
+          require apps/web/src/components/settings/ProviderSettingsPanel.tsx byProviderOrder "Settings → Providers no longer lists providers in the saved order."
+          require apps/web/src/components/settings/ProviderSettingsPanel.tsx ProviderOrderButton "Settings → Providers lost the Provider order button."
           exit "$failed"
 
       - name: Setup Vite+
@@ -245,6 +251,7 @@ jobs:
           vp exec effect-tsgo vp check --no-fmt --no-lint apps/server apps/web apps/desktop packages scripts
           vp run --filter @t3tools/provider-grok test
           (cd packages/shared && vp test run src/r3Release.test.ts)
+          (cd apps/web && vp test run src/providerOrder.test.ts)
 
       - name: Check the fork's UI overrides
         if: steps.target.outputs.build == 'true'

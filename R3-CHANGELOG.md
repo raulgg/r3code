@@ -15,6 +15,16 @@ A release version is the T3 Code version plus R3 Code's own version: `0.1.15-r3.
 
 <!-- New entries go under the next R3 version's heading (r3.A.B.C), as Added, Changed, or Fixed. When T3 Code ships the same change, keep the entry and append "(in T3 Code since vX.Y.Z)". -->
 
+## r3.0.1.8
+
+### Added
+
+- **Provider order.** Settings → Providers → Provider order sets the order the model picker lists providers in: drag them, or use the arrow buttons. The order is saved on the host, so every R3 Code window and browser connected to it follows it. Providers you add later go at the end, and Reset to default goes back to T3 Code's order. A new thread still starts on the saved default model, or on T3 Code's built-in provider when none is saved. T3 Code's phone app keeps its default order.
+
+### Changed
+
+- **Claude model names.** The bundled model list names Opus 5.6 and Sonnet 5.6.
+
 ## r3.0.1.7
 
 ### Changed

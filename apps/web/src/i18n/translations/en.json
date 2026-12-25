@@ -23463,5 +23463,8 @@
   "db7510b9fd01d062": "Overrides",
   "4b0d04596075e4c8": "Every repository uses the default account. Add an override to use another login for one owner or repository.",
   "1c62629150f90c20": "All of this owner's repositories",
-  "d474542c17ada902": "Add override"
+  "d474542c17ada902": "Add override",
+  "232426c7d27d46d1": "Provider order",
+  "926b9873ccb13c7f": "Provider order",
+  "4604122aacd5a8e2": "Drag a provider, or use the arrow buttons, to choose the order in the model picker; providers you add later go at the end."
 }

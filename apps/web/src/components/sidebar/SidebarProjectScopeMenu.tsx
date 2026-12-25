@@ -6,7 +6,7 @@ import type {
   ResolvedKeybindingsConfig,
 } from "@t3tools/contracts";
 import { part, plural, T, useGT } from "gt-react";
-import { CheckIcon, FolderIcon, FolderPlusIcon, SettingsIcon } from "lucide-react";
+import { CheckIcon, FolderIcon, FolderPlusIcon, ListFilterIcon, SettingsIcon } from "lucide-react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -189,13 +189,6 @@ export function SidebarProjectScopeMenu({
   const pinShortcutLabel = hasPopupContent
     ? shortcutLabelForCommand(keybindings, "thread.pin")
     : null;
-  const triggerLabel = filtered
-    ? gt`${{ projects: projectLabel }} · ${{ environments: environmentLabel }}`
-    : projectLabel;
-  const projectFilterShortcutLabel = shortcutLabelForCommand(keybindings, "sidebar.projectFilter");
-  const triggerTooltip = projectFilterShortcutLabel
-    ? gt`${{ label: triggerLabel }} (${{ shortcut: projectFilterShortcutLabel }})`
-    : triggerLabel;
 
   const handleProjectSettings = (
     event: ReactMouseEvent<HTMLElement> | ReactKeyboardEvent<HTMLInputElement>,
@@ -276,7 +269,15 @@ export function SidebarProjectScopeMenu({
       }}
     >
       <ComboboxTrigger
-        render={<SidebarHeaderIconButton label={triggerLabel} tooltip={triggerTooltip} />}
+        render={
+          <SidebarHeaderIconButton
+            label={
+              filtered
+                ? gt`${{ projects: projectLabel }} · ${{ environments: environmentLabel }}`
+                : projectLabel
+            }
+          />
+        }
       >
         {scopedProjectGroups.length > 1 ? (
           <span className="flex shrink-0">
@@ -307,7 +308,7 @@ export function SidebarProjectScopeMenu({
             />
           </span>
         ) : (
-          <FolderIcon className="size-4" />
+          <ListFilterIcon className="size-4" />
         )}
         {filtered ? (
           <span

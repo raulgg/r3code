@@ -15,6 +15,12 @@ A release version is the T3 Code version plus R3 Code's own version: `0.1.15-r3.
 
 <!-- New entries go under the next R3 version's heading (r3.A.B.C), as Added, Changed, or Fixed. When T3 Code ships the same change, keep the entry and append "(in T3 Code since vX.Y.Z)". -->
 
+## r3.0.1.9
+
+### Changed
+
+- **Project filter.** All projects is a command, and a line separates it from the project list. When it is the current filter, that row shows the same checked box as a selected project. The box is a mark: clicking the row still clears the filter and closes the menu. A project's checkbox shows when that project is selected, when its row is hovered or highlighted, and on touch. The checkbox adds or removes that project and leaves the menu open. Clicking the project name selects only that project and closes the menu. Enter does the same as the checkbox. Shift+Enter selects only the highlighted project and closes. Shift-click still adds or removes one project. When more than two projects are selected, the button stays square and adds a third tile showing how many more.
+
 ## r3.0.1.8
 
 ### Added

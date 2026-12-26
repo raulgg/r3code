@@ -167,6 +167,9 @@ jobs:
           require apps/web/r3/sidebar/SidebarViewMenu.tsx 'View options (${{ '${{' }} shortcut: shortcutLabel }})' "View options no longer shows its shortcut."
           require apps/web/r3/sidebar/SidebarViewMenu.tsx 'updateClientSettings({ sidebarProjectSortOrder: value })' "View options no longer sets project order."
           require apps/web/r3/sidebar/SidebarViewMenu.tsx 'gt`Thread order`' "View options still calls thread order Sort by."
+          require apps/web/r3/sidebar/SidebarViewMenu.tsx 'claimSidebarHeaderPanel("view")' "View options no longer closes the project picker."
+          require apps/web/r3/sidebar/SidebarViewMenu.tsx 'className="w-60"' "View options no longer stays a fixed narrow width."
+          require apps/web/r3/overrides/components/sidebar/SidebarProjectScopeMenu.tsx 'claimSidebarHeaderPanel("projects")' "The project picker no longer closes view options."
           require apps/web/src/components/ui/combobox.tsx 'data-slot="combobox-trigger"' "The project filter shortcut clicks button[data-slot=combobox-trigger]; that attribute was renamed."
           require packages/contracts/src/keybindings.ts '"sidebar.projectFilter"' "sidebar.projectFilter was dropped from the keybinding commands."
           require packages/contracts/src/keybindings.ts '"sidebar.viewOptions"' "sidebar.viewOptions was dropped from the keybinding commands."
@@ -281,7 +284,7 @@ jobs:
         working-directory: apps/web
         run: |
           vp exec effect-tsgo tsrs --noEmit -p r3
-          vp test run --config r3/vite.config.ts r3/favicon.test.ts r3/paperUrl.test.ts r3/sidebar/viewLayout.test.ts r3/sidebar/viewPreferences.test.ts r3/sidebar/threadOrder.test.ts r3/sidebar/folderThreads.test.ts r3/sidebar/folderDrag.test.ts r3/sidebar/sidebarMenuShortcut.test.ts
+          vp test run --config r3/vite.config.ts r3/favicon.test.ts r3/paperUrl.test.ts r3/sidebar/viewLayout.test.ts r3/sidebar/viewPreferences.test.ts r3/sidebar/threadOrder.test.ts r3/sidebar/folderThreads.test.ts r3/sidebar/folderDrag.test.ts r3/sidebar/sidebarMenuShortcut.test.ts r3/sidebar/headerPanels.test.ts
 
       - id: version
         name: Pick R3 version

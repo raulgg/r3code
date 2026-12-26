@@ -46,6 +46,11 @@ import { TooltipScrollDismissArea } from "~/components/ui/tooltip";
 
 import * as Upstream from "~/components/sidebar/SidebarProjectScopeMenu";
 
+import {
+  claimSidebarHeaderPanel,
+  releaseSidebarHeaderPanel,
+  useExclusiveSidebarHeaderPanel,
+} from "../../../sidebar/headerPanels";
 import { useSidebarMenuShortcut } from "../../../sidebar/sidebarMenuShortcut";
 
 export * from "~/components/sidebar/SidebarProjectScopeMenu";
@@ -151,6 +156,10 @@ export const SidebarProjectScopeMenu: typeof Upstream.SidebarProjectScopeMenu = 
   const baseFilter = ComboboxPrimitive.useFilter();
   const { canPinProjectGroup, toggleProjectGroupPin } = useProjectPin();
   const combobox = useVirtualizedCombobox();
+  const projectsOpen = useExclusiveSidebarHeaderPanel("projects", () => {
+    combobox.clearHighlight();
+    dispatchMenu({ type: "open-changed", open: false });
+  });
   // Safari may click after Ctrl+click opens settings; suppress that selection until the picker reopens.
   const suppressNextScopeChangeRef = useRef(false);
 
@@ -221,12 +230,14 @@ export const SidebarProjectScopeMenu: typeof Upstream.SidebarProjectScopeMenu = 
     event.stopPropagation();
     suppressNextScopeChangeRef.current = true;
     combobox.clearHighlight();
+    releaseSidebarHeaderPanel("projects");
     dispatchMenu({ type: "project-settings-opened" });
     onOpenProjectSettings(projectGroup);
   };
 
   const commitKeySelection = (key: string) => {
     if (key === ADD_PROJECT_SCOPE_ITEM_VALUE) {
+      releaseSidebarHeaderPanel("projects");
       dispatchMenu({ type: "open-changed", open: false });
       onOpenAddProject();
       return;
@@ -242,6 +253,7 @@ export const SidebarProjectScopeMenu: typeof Upstream.SidebarProjectScopeMenu = 
   const replaceScopeAndClose = (key: string) => {
     commitKeySelection(key);
     combobox.clearHighlight();
+    releaseSidebarHeaderPanel("projects");
     dispatchMenu({ type: "open-changed", open: false });
   };
 
@@ -262,14 +274,18 @@ export const SidebarProjectScopeMenu: typeof Upstream.SidebarProjectScopeMenu = 
         autoHighlight
         virtualized
         itemToStringLabel={labelForKey}
-        open={menuState.open}
+        open={menuState.open && projectsOpen}
         onOpenChange={(open, eventDetails) => {
           if (eventDetails.isCanceled) return;
           if (open) {
+            claimSidebarHeaderPanel("projects");
             suppressNextScopeChangeRef.current = false;
             setPopupMounted(true);
           }
-          if (!open) combobox.clearHighlight();
+          if (!open) {
+            releaseSidebarHeaderPanel("projects");
+            combobox.clearHighlight();
+          }
           dispatchMenu({ type: "open-changed", open });
         }}
         onOpenChangeComplete={(open) => {
@@ -300,7 +316,13 @@ export const SidebarProjectScopeMenu: typeof Upstream.SidebarProjectScopeMenu = 
         }}
       >
         <ComboboxTrigger
-          render={<SidebarHeaderIconButton label={triggerLabel} tooltip={triggerTooltip} />}
+          render={
+            <SidebarHeaderIconButton
+              className="me-1"
+              label={triggerLabel}
+              tooltip={triggerTooltip}
+            />
+          }
         >
           {scopedProjectGroups.length > 1 ? (
             <span className="flex shrink-0 items-center">

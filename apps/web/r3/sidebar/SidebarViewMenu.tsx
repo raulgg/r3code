@@ -7,7 +7,6 @@ import { useLayoutEffect, useRef } from "react";
 
 import { updateClientSettings, useClientSettings } from "~/hooks/useSettings";
 import { shortcutLabelForCommand } from "~/keybindings";
-import { cn } from "~/lib/utils";
 import { primaryServerKeybindingsAtom } from "~/state/server";
 import {
   Menu,
@@ -23,6 +22,11 @@ import {
 import { SidebarMenuButton } from "~/components/ui/sidebar";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 
+import {
+  claimSidebarHeaderPanel,
+  releaseSidebarHeaderPanel,
+  useExclusiveSidebarHeaderPanel,
+} from "./headerPanels";
 import { useSidebarMenuShortcut } from "./sidebarMenuShortcut";
 
 import {
@@ -51,19 +55,11 @@ function RadioCheck() {
   );
 }
 
-/** Keeps the trigger width steady when the selected label changes. */
-function SubmenuValue(props: { labels: ReadonlyArray<string>; current: string }) {
+function SubmenuValue(props: { label: string; value: string }) {
   return (
-    <span className="ms-auto grid text-end text-muted-foreground">
-      {[...new Set(props.labels)].map((label) => (
-        <span
-          key={label}
-          aria-hidden={label !== props.current}
-          className={cn("col-start-1 row-start-1", label !== props.current && "invisible")}
-        >
-          {label}
-        </span>
-      ))}
+    <span className="flex min-w-0 flex-1 items-center gap-3">
+      <span className="shrink-0">{props.label}</span>
+      <span className="ms-auto min-w-0 truncate text-end text-muted-foreground">{props.value}</span>
     </span>
   );
 }
@@ -126,13 +122,20 @@ export function SidebarViewMenu() {
   const shortcutLabel = shortcutLabelForCommand(keybindings, "sidebar.viewOptions");
   const tooltip = shortcutLabel ? gt`View options (${{ shortcut: shortcutLabel }})` : label;
   const rootRef = useRef<HTMLDivElement>(null);
+  const open = useExclusiveSidebarHeaderPanel("view");
   useSidebarMenuShortcut(
     "sidebar.viewOptions",
     () => rootRef.current?.querySelector("button") ?? null,
   );
   return (
     <div className="contents" ref={rootRef}>
-      <Menu>
+      <Menu
+        open={open}
+        onOpenChange={(next) => {
+          if (next) claimSidebarHeaderPanel("view");
+          else releaseSidebarHeaderPanel("view");
+        }}
+      >
         <SharedTooltipTrigger
           label={tooltip}
           render={
@@ -140,7 +143,7 @@ export function SidebarViewMenu() {
               render={
                 <SidebarMenuButton
                   aria-label={label}
-                  className="relative size-7 shrink-0 not-pointer-fine:overflow-visible"
+                  className="relative me-1 size-7 shrink-0 not-pointer-fine:overflow-visible"
                   size="icon"
                   type="button"
                 />
@@ -156,15 +159,12 @@ export function SidebarViewMenu() {
         />
         <MenuPopup
           align="start"
-          className="min-w-72"
+          className="w-60"
           finalFocus={(closeType) => closeType === "keyboard"}
         >
           <MenuSub>
             <MenuSubTrigger>
-              <span className="flex min-w-0 flex-1 items-center gap-3">
-                {gt`Group by`}
-                <SubmenuValue current={groupLabel} labels={[statusLabel, projectLabel]} />
-              </span>
+              <SubmenuValue label={gt`Group by`} value={groupLabel} />
             </MenuSubTrigger>
             <MenuSubPopup>
               <MenuRadioGroup
@@ -190,13 +190,7 @@ export function SidebarViewMenu() {
           </MenuSub>
           <MenuSub>
             <MenuSubTrigger>
-              <span className="flex min-w-0 flex-1 items-center gap-3">
-                {gt`Thread order`}
-                <SubmenuValue
-                  current={sortLabels[prefs.threadSort]}
-                  labels={Object.values(sortLabels)}
-                />
-              </span>
+              <SubmenuValue label={gt`Thread order`} value={sortLabels[prefs.threadSort]} />
             </MenuSubTrigger>
             <MenuSubPopup>
               <MenuRadioGroup
@@ -220,13 +214,7 @@ export function SidebarViewMenu() {
           </MenuSub>
           <MenuSub>
             <MenuSubTrigger>
-              <span className="flex min-w-0 flex-1 items-center gap-3">
-                {gt`Project order`}
-                <SubmenuValue
-                  current={projectOrderLabels[projectOrder]}
-                  labels={PROJECT_ORDERS.map((order) => projectOrderLabels[order])}
-                />
-              </span>
+              <SubmenuValue label={gt`Project order`} value={projectOrderLabels[projectOrder]} />
             </MenuSubTrigger>
             <MenuSubPopup>
               <MenuRadioGroup
@@ -249,13 +237,7 @@ export function SidebarViewMenu() {
           </MenuSub>
           <MenuSub>
             <MenuSubTrigger>
-              <span className="flex min-w-0 flex-1 items-center gap-3">
-                {gt`Row size`}
-                <SubmenuValue
-                  current={rowSizeLabels[rowSizeValue]}
-                  labels={ROW_SIZES.map((size) => rowSizeLabels[size])}
-                />
-              </span>
+              <SubmenuValue label={gt`Row size`} value={rowSizeLabels[rowSizeValue]} />
             </MenuSubTrigger>
             <MenuSubPopup>
               <MenuRadioGroup

@@ -17,6 +17,15 @@ A release version is the T3 Code version plus R3 Code's own version: `0.1.15-r3.
 
 ## Unreleased
 
+### Changed
+
+- **View options.** The menu stays one width, narrower than before. Shorter choices such as Manual and Created at fit. Last updated at and Last user message are cut off with an ellipsis.
+- **Sidebar header.** View options, the project picker, and New thread have a little space between them.
+
+### Fixed
+
+- **View options and the project picker.** Opening one closes the other.
+
 ## r3.0.1.9
 
 ### Added

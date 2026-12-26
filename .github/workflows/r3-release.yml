@@ -221,7 +221,11 @@ jobs:
             apps/server/src/cloud/publicConfig.ts
             apps/server/src/cloud/relayTracing.ts
             apps/server/src/telemetry/AnalyticsService.ts
+            # 0.1.18 names DO_NOT_TRACK in comments and the lock-detail schema. None read it or send.
+            apps/web/src/components/settings/TelemetrySettings.tsx
+            apps/web/src/lib/telemetryFleet.ts
             packages/contracts/src/resourceTelemetry.ts
+            packages/contracts/src/server.ts
             packages/shared/src/otelEnvironment.ts
             scripts/dev-runner.ts
             scripts/smoke-cli-archive.ts

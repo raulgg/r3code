@@ -267,7 +267,7 @@ jobs:
         working-directory: apps/web
         run: |
           vp exec effect-tsgo tsrs --noEmit -p r3
-          vp test run --config r3/vite.config.ts r3/favicon.test.ts r3/sidebar/viewLayout.test.ts r3/sidebar/viewPreferences.test.ts r3/sidebar/threadOrder.test.ts r3/sidebar/folderThreads.test.ts r3/sidebar/folderDrag.test.ts r3/sidebar/sidebarMenuShortcut.test.ts
+          vp test run --config r3/vite.config.ts r3/favicon.test.ts r3/paperUrl.test.ts r3/sidebar/viewLayout.test.ts r3/sidebar/viewPreferences.test.ts r3/sidebar/threadOrder.test.ts r3/sidebar/folderThreads.test.ts r3/sidebar/folderDrag.test.ts r3/sidebar/sidebarMenuShortcut.test.ts
 
       - id: version
         name: Pick R3 version

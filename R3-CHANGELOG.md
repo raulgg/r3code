@@ -17,6 +17,10 @@ A release version is the T3 Code version plus R3 Code's own version: `0.1.15-r3.
 
 ## r3.0.1.9
 
+### Added
+
+- **Paper links.** A Paper link in chat shows the Paper icon and opens in the Paper app.
+
 ### Changed
 
 - **Project order.** View options includes Project order: Manual, Created at, or Last user message. Settings → General uses that same order. It is the same setting, so the sidebar, the project picker, and the command palette follow it.

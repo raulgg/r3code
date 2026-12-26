@@ -84,6 +84,10 @@ export default defineConfig(async (env) => {
         "@t3tools/shared/favicon",
         NodePath.join(import.meta.dirname, "favicon.ts"),
       ),
+      redirectSpecifier(
+        "@t3tools/shared/markdownHast",
+        NodePath.join(import.meta.dirname, "markdownHast.ts"),
+      ),
     ],
   });
   includeR3UnitTests(config);

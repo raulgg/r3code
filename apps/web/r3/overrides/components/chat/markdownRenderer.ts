@@ -7,6 +7,8 @@ import { createMarkdownRenderer as createUpstreamMarkdownRenderer } from "~/comp
 import { isOpenablePaperUrl, linkifyPaperUrls } from "../../../paperUrl";
 
 export type { MarkdownUrlTransform } from "~/components/chat/markdownRenderer";
+// Callers outside this wrapper import transformMarkdownUrls from the same module.
+export { transformMarkdownUrls } from "~/components/chat/markdownRenderer";
 
 export const createMarkdownRenderer: typeof Upstream.createMarkdownRenderer = (options) => {
   const renderer = createUpstreamMarkdownRenderer({

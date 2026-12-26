@@ -160,6 +160,7 @@ jobs:
           require README.md "R3 Code" "README.md is upstream's again."
           require packages/shared/package.json '"./r3Release"' "The @t3tools/shared/r3Release export is gone."
           require apps/web/src/versionSkew.ts isR3Version "Version mismatch no longer compares R3 releases."
+          require apps/web/r3/overrides/components/chat/markdownRenderer.ts 'export { transformMarkdownUrls }' "The paper-link markdown wrapper no longer re-exports transformMarkdownUrls."
           require apps/web/r3/overrides/components/sidebar/SidebarProjectScopeMenu.tsx '<FolderIcon className="size-4" />' "The project picker uses the filter icon again; keep FolderIcon."
           require apps/web/r3/overrides/components/sidebar/SidebarProjectScopeMenu.tsx 'shortcutLabelForCommand(keybindings, "sidebar.projectFilter")' "The project filter button no longer shows its shortcut."
           require apps/web/r3/overrides/components/sidebar/SidebarProjectScopeMenu.tsx 'scopedProjectGroups.length > 2 ? "size-3" : "size-3.5"' "The project filter no longer shows how many more projects are selected."

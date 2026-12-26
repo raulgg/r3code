@@ -17,6 +17,8 @@ A release version is the T3 Code version plus R3 Code's own version: `0.1.15-r3.
 
 ## Unreleased
 
+## r3.0.1.10
+
 ### Changed
 
 - **View options.** The menu stays one width, narrower than before. Shorter choices such as Manual and Created at fit. Last updated at and Last user message are cut off with an ellipsis.

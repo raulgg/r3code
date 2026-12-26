@@ -17,6 +17,8 @@ A release version is the T3 Code version plus R3 Code's own version: `0.1.15-r3.
 
 ## Unreleased
 
+## r3.0.1.9
+
 ### Added
 
 - **Paper links.** A Paper link in chat shows the Paper icon and opens in the Paper app.

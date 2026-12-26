@@ -1,6 +1,6 @@
 # R3 Code fork
 
-R3 Code tracks [T3 Code](https://github.com/pingdotgg/t3code) releases. [R3-CHANGELOG.md](R3-CHANGELOG.md) lists, by version, the features and fixes it adds; add an entry there for every fork change users would notice. This file is for maintaining the fork.
+R3 Code tracks [T3 Code](https://github.com/pingdotgg/t3code) releases. [R3-CHANGELOG.md](R3-CHANGELOG.md) lists, by version, the features and fixes it adds. Add an entry under its Unreleased heading for every fork change users would notice. The release workflow gives that heading a version when it publishes. This file is for maintaining the fork.
 
 The main addition is **Grok Build (Legacy)**, the ACP adapter for the `grok` CLI that upstream removed in [#46363](https://github.com/pingdotgg/t3code/pull/46363) (upstream's "Grok Build" is the Cursor SDK provider).
 
@@ -58,8 +58,8 @@ After merging an upstream tag, check what upstream changed in the files you repl
 
 A release version is the T3 Code version it is built on plus R3 Code's own `major.minor.patch`: `0.1.15-r3.0.1.2` is R3 `0.1.2` on T3 Code `0.1.15`. `packages/shared/src/r3Release.ts` holds the rules.
 
-- A new upstream tag keeps R3's part (`0.1.15-r3.0.1.2` → `0.1.16-r3.0.1.2`). Updaters compare T3's part first, so it is still an update.
-- R3's own changes bump R3's part: add their entries to [R3-CHANGELOG.md](R3-CHANGELOG.md), push `main`, then run `gh workflow run r3-release.yml -f bump=patch` (or `minor`, `major`). Bump it too when an upstream merge needed fork changes.
+- A new upstream tag keeps R3's part when Unreleased has no notes (`0.1.15-r3.0.1.2` → `0.1.16-r3.0.1.2`). Updaters compare T3's part first, so it is still an update. Notes waiting under Unreleased bump the patch on that same release, unless the run asked for minor or major.
+- R3's own changes: write them under Unreleased in [R3-CHANGELOG.md](R3-CHANGELOG.md) and push `main`. Run `gh workflow run r3-release.yml -f bump=patch` (or `minor`, `major`) to publish before the next upstream tag. The workflow renames Unreleased to that version. A bump with no notes under Unreleased fails.
 - R3's part never goes down, and the workflow refuses a version that sorts below a published release. Never publish a plain `vX.Y.Z` again: semver ranks `0.1.15` above every `0.1.15-r3.*`.
 - Official T3 Code clients ask R3 hosts for plain T3 versions. The server installs the newest R3 build of that T3 version instead (`apps/server/src/cloud/r3UpdateTarget.ts`). T3's phone app offers such an update after its "Check for updates", because it ranks `0.1.15` above `0.1.15-r3.*`.
 

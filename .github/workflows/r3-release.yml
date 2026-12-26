@@ -5,6 +5,9 @@ name: R3 Release
 # merge, build with upstream's release-desktop.yml on GitHub-hosted runners, sign
 # the macOS app with the fork's certificate, and publish vX.Y.Z-r3.A.B.C on this
 # repository, where the desktop app, CLI and servers look for updates.
+# Notes stay under ## Unreleased until the push job renames that heading to the
+# version being published. A new upstream tag with notes waiting bumps the R3
+# patch unless the run asked for minor or major.
 #
 # Secrets:
 #   R3_MAC_CERT_P12, R3_MAC_CERT_PASSWORD  macOS signing certificate (base64 .p12)
@@ -26,7 +29,7 @@ on:
         required: false
         type: string
       bump:
-        description: R3 version change for this release. none releases only a new upstream tag.
+        description: R3 version change. none keeps the R3 version when Unreleased is empty, and bumps the patch when it has notes.
         required: false
         type: choice
         default: none
@@ -55,6 +58,7 @@ jobs:
       upstream_tag: ${{ steps.target.outputs.upstream_tag }}
       tag: ${{ steps.version.outputs.tag }}
       version: ${{ steps.version.outputs.version }}
+      latest_r3: ${{ steps.version.outputs.latest_r3 }}
       tree: ${{ steps.lockfile.outputs.tree }}
       clerk_publishable_key: ${{ steps.public_config.outputs.clerk_publishable_key }}
       clerk_jwt_template: ${{ steps.public_config.outputs.clerk_jwt_template }}
@@ -102,6 +106,15 @@ jobs:
             /*
             !/.repos/
           sparse-checkout-cone-mode: false
+
+      - name: Check the changelog headings
+        if: steps.target.outputs.build == 'true'
+        env:
+          BUMP: ${{ inputs.bump || 'none' }}
+        run: |
+          set -euo pipefail
+          state="$(node .github/r3/stamp-changelog.mjs pending R3-CHANGELOG.md)"
+          node .github/r3/stamp-changelog.mjs bump "$BUMP" "$state" >/dev/null
 
       - name: Merge upstream tag
         if: steps.target.outputs.build == 'true'
@@ -260,6 +273,7 @@ jobs:
           vp exec effect-tsgo vp check --no-fmt --no-lint apps/server apps/web apps/desktop packages scripts
           vp run --filter @t3tools/provider-grok test
           (cd packages/shared && vp test run src/r3Release.test.ts)
+          node --test .github/r3/stamp-changelog.test.mjs
           (cd apps/web && vp test run src/providerOrder.test.ts)
 
       - name: Check the fork's UI overrides
@@ -278,10 +292,21 @@ jobs:
           BUMP: ${{ inputs.bump || 'none' }}
         run: |
           set -euo pipefail
-          version="$(gh release list -R "$GITHUB_REPOSITORY" --limit 1000 --json tagName,isDraft \
-            | node .github/r3/next-version.ts "${UPSTREAM_TAG#v}" "$BUMP")"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          releases="$RUNNER_TEMP/r3-releases.json"
+          gh release list -R "$GITHUB_REPOSITORY" --limit 1000 --json tagName,isDraft > "$releases"
+          latest="$(node .github/r3/stamp-changelog.mjs latest < "$releases")"
+          state="$(node .github/r3/stamp-changelog.mjs pending R3-CHANGELOG.md)"
+          bump="$(node .github/r3/stamp-changelog.mjs bump "$BUMP" "$state")"
+          if [[ "$bump" != "$BUMP" ]]; then
+            echo "Unreleased notes are waiting, so this release bumps the R3 patch." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          version="$(node .github/r3/next-version.ts "${UPSTREAM_TAG#v}" "$bump" < "$releases")"
+          node .github/r3/stamp-changelog.mjs check R3-CHANGELOG.md "$version" "$latest"
+          {
+            echo "version=$version"
+            echo "tag=v$version"
+            echo "latest_r3=$latest"
+          } >> "$GITHUB_OUTPUT"
           echo "## R3 Code $version" >> "$GITHUB_STEP_SUMMARY"
 
       - id: public_config
@@ -358,12 +383,29 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           cp .github/r3/merge-upstream.mjs "$RUNNER_TEMP/merge-upstream.mjs"
+          cp .github/r3/stamp-changelog.mjs "$RUNNER_TEMP/stamp-changelog.mjs"
           node "$RUNNER_TEMP/merge-upstream.mjs" merge "$UPSTREAM_TAG"
           node "$RUNNER_TEMP/merge-upstream.mjs" lockfile "$RUNNER_TEMP/r3-merge/pnpm-lock.yaml"
           if [[ "$(git rev-parse 'HEAD^{tree}')" != "$CHECKED_TREE" ]]; then
             echo "::error::This merge differs from the one the sync job checked. main may have moved; run the release again."
             exit 1
           fi
+
+      # Names the notes this release is shipping. The branding commit is made on
+      # top of this one, and checked is what gets pushed to main.
+      - name: Stamp the changelog
+        env:
+          VERSION: ${{ needs.sync.outputs.version }}
+          LATEST_R3: ${{ needs.sync.outputs.latest_r3 }}
+        run: |
+          set -euo pipefail
+          node "$RUNNER_TEMP/stamp-changelog.mjs" stamp R3-CHANGELOG.md "$VERSION" "$LATEST_R3"
+          if git diff --quiet -- R3-CHANGELOG.md; then
+            exit 0
+          fi
+          git add R3-CHANGELOG.md
+          r3="${VERSION#*-r3.}"
+          git commit --no-verify -q -m "chore(r3): stamp changelog as r3.$r3"
 
       # The tag keeps the build commit after the branch moves. Its .github must stay
       # main's: mac_sign runs those scripts with the certificate.

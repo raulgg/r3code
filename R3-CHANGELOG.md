@@ -2,7 +2,7 @@
 
 This lists only what R3 Code changes on top of T3 Code: features and fixes that T3 Code doesn't have. Each release also includes everything in the [T3 Code release](https://github.com/pingdotgg/t3code/releases) it is built on.
 
-A release version is the T3 Code version plus R3 Code's own version: `0.1.15-r3.0.1.2` is R3 Code 0.1.2 on T3 Code 0.1.15. The sections below are R3 Code versions; a new T3 Code release doesn't change R3 Code's version.
+A release version is the T3 Code version plus R3 Code's own version: `0.1.15-r3.0.1.2` is R3 Code 0.1.2 on T3 Code 0.1.15. Published sections are R3 Code versions. Notes that are not in a release yet sit under Unreleased. A new T3 Code release doesn't change R3 Code's version when that section is empty.
 
 ## Always different from T3 Code
 
@@ -13,9 +13,9 @@ A release version is the T3 Code version plus R3 Code's own version: `0.1.15-r3.
 - **T3's own apps:** T3 Code's phone apps and app.t3.codes follow T3's own diagnostics settings, also when they connect to R3 Code.
 - **Still named T3:** T3 Connect, the `t3` command, `t3code://` links, and messages that come from the server or are meant for agents.
 
-<!-- New entries go under the next R3 version's heading (r3.A.B.C), as Added, Changed, or Fixed. When T3 Code ships the same change, keep the entry and append "(in T3 Code since vX.Y.Z)". -->
+<!-- New entries go under Unreleased, as Added, Changed, or Fixed. Do not add a version heading. When T3 Code ships the same change, keep the entry and append "(in T3 Code since vX.Y.Z)". -->
 
-## r3.0.1.9
+## Unreleased
 
 ### Added
 

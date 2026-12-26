@@ -1,19 +1,11 @@
 import * as EffectAcpSchema from "effect-acp/compat";
-import * as NodeServices from "@effect/platform-node/NodeServices";
-import {
-  type ProviderApprovalOption,
-  ProviderDriverKind,
-  type RuntimeMode,
-} from "@t3tools/contracts";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { type ProviderApprovalOption, type RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import type { GrokSettings } from "../settings.ts";
-import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import * as Scope from "effect/Scope";
-import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as EffectAcpErrors from "effect-acp/errors";
-import * as HostProcess from "@t3tools/shared/HostProcess";
 import { normalizeModelSlug } from "@t3tools/shared/model";
 
 import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
@@ -95,20 +87,6 @@ function resolveGrokAuthMethodId(environment: NodeJS.ProcessEnv | undefined): st
     : GROK_AUTH_METHOD_CACHED_TOKEN;
 }
 
-function grokAcpRuntimeProcessOwnership(
-  processGroupPlatform: NodeJS.Platform,
-): Pick<
-  AcpSessionRuntime.AcpSessionRuntimeOptions,
-  "ownDescendantProcessGroups" | "ownDetachedProcessGroup" | "processGroupPlatform"
-> {
-  return {
-    // macOS lacks a stable libproc identity provider for Grok's nested detached tool groups.
-    ownDescendantProcessGroups: processGroupPlatform === "linux",
-    ownDetachedProcessGroup: true,
-    processGroupPlatform,
-  };
-}
-
 // Grok Ctrl+C blocks stale background wakes until the next genuine user turn.
 const GROK_ACP_CANCEL_META = { cancelTrigger: "ctrl_c" } as const;
 
@@ -138,12 +116,7 @@ export function grokApprovalOptions(
 
 export const makeGrokAcpRuntime = Effect.fn("GrokAcpSupport.makeGrokAcpRuntime")(function* (
   input: GrokAcpRuntimeInput,
-): Effect.fn.Return<
-  AcpSessionRuntime.AcpSessionRuntime["Service"],
-  EffectAcpErrors.AcpError,
-  ChildProcessSpawner.ChildProcessSpawner | SecureRandom.SecureRandom | Scope.Scope
-> {
-  const processGroupPlatform = yield* HostProcess.Platform.pipe(Effect.provide(NodeServices.layer));
+) {
   const acpContext = yield* Layer.build(
     AcpSessionRuntime.layer({
       ...input,
@@ -158,7 +131,6 @@ export const makeGrokAcpRuntime = Effect.fn("GrokAcpSupport.makeGrokAcpRuntime")
       initializeMeta: GROK_ACP_INITIALIZE_META,
       // Grok's session/load can stay unanswered after replay finishes.
       sessionLoadReplayIdleReadiness: true,
-      ...grokAcpRuntimeProcessOwnership(processGroupPlatform),
     }),
   );
   const runtime = yield* Effect.service(AcpSessionRuntime.AcpSessionRuntime).pipe(

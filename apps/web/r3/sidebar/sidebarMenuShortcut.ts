@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-import type { KeybindingCommand } from "@t3tools/contracts";
+import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
 import { useSidebar } from "~/components/ui/sidebar";
 import { registerCommands } from "~/shortcuts/dispatcher";
 

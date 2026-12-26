@@ -1,7 +1,7 @@
 import { adjacentGroupMembers } from "@t3tools/client-runtime/state/thread-groups";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { sortActiveThreadsByOrderKey } from "@t3tools/client-runtime/state/thread-sort";
-import type { ThreadGroup } from "@t3tools/contracts";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import type { SortingStrategy } from "@dnd-kit/sortable";
 
 import type { SidebarThreadSummary } from "../../types";

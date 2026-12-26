@@ -1,6 +1,6 @@
 import { adjacentGroupMembers } from "@t3tools/client-runtime/state/thread-groups";
 import { sortActiveThreadsByOrderKey } from "@t3tools/client-runtime/state/thread-sort";
-import type { ThreadGroup } from "@t3tools/contracts";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import type { ThreadListPartition } from "../../../../packages/client-runtime/src/state/threadList.ts";
 
 export type R3ThreadSort = "manual" | "created_at" | "updated_at";

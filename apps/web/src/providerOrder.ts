@@ -1,5 +1,5 @@
 // R3 Code fork (see FORK.md).
-import type { ProviderInstanceId } from "@t3tools/contracts";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { parseR3Version } from "@t3tools/shared/r3Release";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 

@@ -7,13 +7,11 @@ import {
 import { discoverGrokSkills, leadingGrokSkillMention } from "./skills.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveSelfInvocation, type SelfInvocation } from "@t3tools/shared/nodeRuntime";
-import {
-  NonNegativeInt,
-  ProviderDriverKind,
-  type OrchestrationV2ProviderCapabilities,
-  type RuntimeMode,
-  type ThreadTokenUsageSnapshot,
-} from "@t3tools/contracts";
+import { NonNegativeInt } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ProviderCapabilities } from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import type { ThreadTokenUsageSnapshot } from "@t3tools/contracts/providerRuntime";
 import { GrokSettings } from "../settings.ts";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
@@ -21,7 +19,6 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import type * as Scope from "effect/Scope";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as EffectAcpErrors from "effect-acp/errors";
 import type * as EffectAcpSchema from "effect-acp/compat";
@@ -49,9 +46,7 @@ import {
   extractXAiAskUserQuestions,
   extractXAiBackgroundTaskCompletion,
   extractXAiKilledBackgroundTasks,
-  extractXAiMonitorTaskId,
   xAiBackgroundShellTaskId,
-  isXAiPersistentMonitor,
   extractXAiExitPlanMarkdown,
   registerXAiSubagentFinished,
   makeXAiAskUserQuestionCancelledResponse,
@@ -65,7 +60,6 @@ import {
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { acpPermissionDisposition } from "@t3tools/provider-acp/server/clientPolicy";
 import { findModelConfigOption } from "@t3tools/provider-acp/server/runtimeModel";
-import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
@@ -80,7 +74,6 @@ import {
   makeAcpAdapter,
   type AcpAdapterExtensionContext,
   type AcpAdapterFlavor,
-  type AcpAdapterRuntimeInput,
 } from "@t3tools/provider-acp/server/adapter";
 
 const isXAiPromptFailureText = Schema.is(XAiPromptFailureText);
@@ -165,13 +158,7 @@ export interface GrokAdapterV2Options {
   readonly nativeLogging?: Parameters<typeof makeAcpAdapter>[0]["nativeLogging"];
   readonly continuationRequests?: Parameters<typeof makeAcpAdapter>[0]["continuationRequests"];
   readonly testHooks?: Parameters<typeof makeAcpAdapter>[0]["testHooks"];
-  readonly makeRuntime?: (
-    input: AcpAdapterRuntimeInput,
-  ) => Effect.Effect<
-    AcpSessionRuntime.AcpSessionRuntime["Service"],
-    EffectAcpErrors.AcpError,
-    ChildProcessSpawner.ChildProcessSpawner | SecureRandom.SecureRandom | Scope.Scope
-  >;
+  readonly makeRuntime?: AcpAdapterFlavor["makeRuntime"];
   readonly assertComplete?: Effect.Effect<void, EffectAcpErrors.AcpError>;
 }
 
@@ -366,10 +353,8 @@ export function makeGrokAcpAdapterFlavor(
     driver: GROK_PROVIDER,
     runtimeHarness: "Grok",
     capabilities: GrokProviderCapabilitiesV2,
-    interruptPromptOnCancel: false,
-    // User Stop restarts the process group; steering cancels softly to preserve background work.
+    // User Stop restarts the process; steering cancels softly to preserve background work.
     restartRuntimeAfterInterrupt: true,
-    terminateRuntimeProcessGroupOnInterrupt: true,
     // Settled Grok sessions accept concurrent prompts; skip cancel to preserve background subagents.
     preserveRuntimeOnSettledInterrupt: true,
     // Grok accepts image blocks despite advertising promptCapabilities.image:false.
@@ -395,7 +380,6 @@ export function makeGrokAcpAdapterFlavor(
         Effect.orElseSucceed(() => text),
       );
     },
-    resolveModelId: (selection) => resolveGrokAcpBaseModelId(selection.model),
     getModelContextWindow: (selection, session) => {
       if (selection.instanceId !== options.instanceId) return undefined;
       const modelId = resolveGrokAcpBaseModelId(selection.model);
@@ -448,14 +432,13 @@ export function makeGrokAcpAdapterFlavor(
         environment: options.environment,
         homeDirectory,
       }),
-    extractBackgroundTaskId: extractXAiMonitorTaskId,
-    isBackgroundCommandTool: (toolCall) => xAiBackgroundShellTaskId(toolCall) !== undefined,
+    // A background shell keeps the turn open until it reports; a persistent monitor must not.
+    toolOutlivesPrompt: (toolCall) => xAiBackgroundShellTaskId(toolCall) !== undefined,
     extractBackgroundToolMutation: extractXAiAcpBackgroundToolMutation,
     extractBackgroundTaskCompletion: (toolCall) => [
       ...extractXAiBackgroundTaskCompletion(toolCall),
       ...extractXAiKilledBackgroundTasks(toolCall),
     ],
-    isPersistentBackgroundTool: isXAiPersistentMonitor,
     isProviderWakeNotification: isXAiTaskCompletedWakeNotification,
     deferFinalizeForBackgroundWork: true,
     enablePostSettleContinuation: true,

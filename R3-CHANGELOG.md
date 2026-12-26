@@ -19,6 +19,8 @@ A release version is the T3 Code version plus R3 Code's own version: `0.1.15-r3.
 
 ### Changed
 
+- **Project order.** View options includes Project order: Manual, Created at, or Last user message. Settings → General uses that same order. It is the same setting, so the sidebar, the project picker, and the command palette follow it.
+- **Thread order.** View options names the thread sort Thread order. The choices are still Manual, Created at, and Last updated at, saved on this computer.
 - **Project filter.** All projects is a command, and a line separates it from the project list. When it is the current filter, that row shows the same checked box as a selected project. The box is a mark: clicking the row still clears the filter and closes the menu. A project's checkbox shows when that project is selected, when its row is hovered or highlighted, and on touch. The checkbox adds or removes that project and leaves the menu open. Clicking the project name selects only that project and closes the menu. Enter does the same as the checkbox. Shift+Enter selects only the highlighted project and closes. Shift-click still adds or removes one project. When more than two projects are selected, the button stays square and adds a third tile showing how many more.
 
 ## r3.0.1.8

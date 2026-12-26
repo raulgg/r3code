@@ -152,6 +152,8 @@ jobs:
           require apps/web/r3/overrides/components/sidebar/SidebarProjectScopeMenu.tsx 'data-all-projects-current=""' "All projects no longer shows a checked box when it is the current filter."
           # Escaped so Actions does not parse the tooltip template as an expression.
           require apps/web/r3/sidebar/SidebarViewMenu.tsx 'View options (${{ '${{' }} shortcut: shortcutLabel }})' "View options no longer shows its shortcut."
+          require apps/web/r3/sidebar/SidebarViewMenu.tsx 'updateClientSettings({ sidebarProjectSortOrder: value })' "View options no longer sets project order."
+          require apps/web/r3/sidebar/SidebarViewMenu.tsx 'gt`Thread order`' "View options still calls thread order Sort by."
           require apps/web/src/components/ui/combobox.tsx 'data-slot="combobox-trigger"' "The project filter shortcut clicks button[data-slot=combobox-trigger]; that attribute was renamed."
           require packages/contracts/src/keybindings.ts '"sidebar.projectFilter"' "sidebar.projectFilter was dropped from the keybinding commands."
           require packages/contracts/src/keybindings.ts '"sidebar.viewOptions"' "sidebar.viewOptions was dropped from the keybinding commands."
@@ -216,6 +218,7 @@ jobs:
           require apps/web/src/state/managedPolicy.ts '"R3 Code"' "The usage-data notice says T3 Code collects data again."
           require apps/server/src/environment/ServerEnvironment.ts 'agentFeedback: false' "Agent feedback is offered again; its reports can't reach anyone in R3."
           require apps/server/src/policy/ManagedPolicy.ts r3ManagedSettings "Agent feedback mode is no longer forced off."
+          require packages/contracts/src/settings.ts 'SidebarProjectSortOrder = Schema.Literals(["manual", "created_at", "updated_at"])' "Project order no longer lists Manual, Created at, then Last user message."
           require packages/contracts/src/settings.ts 'providerOrder: Schema.optionalKey' "The providerOrder settings patch is gone."
           require packages/contracts/src/settings.ts 'providerOrder: Schema.Array' "The providerOrder server setting is gone."
           require apps/web/src/components/chat/ProviderModelPicker.tsx orderProviderInstancesForDisplay "Model pickers no longer follow the saved provider order."

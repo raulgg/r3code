@@ -17,7 +17,7 @@ const STORAGE_KEY = "r3.sidebarView";
 export const CardRowSize = Schema.Literals(["full", "compact", "oneLine"]);
 export type CardRowSize = typeof CardRowSize.Type;
 
-/** Thread order on this computer. Project order stays in Settings. */
+/** Thread order on this computer. Project folders use sidebarProjectSortOrder. */
 export const ThreadSort = Schema.Literals(["manual", "created_at", "updated_at"]);
 export type ThreadSort = typeof ThreadSort.Type;
 

@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { SidebarProjectSortOrder } from "@t3tools/contracts/settings";
 import { useGT } from "gt-react";
 import { ListFilterIcon } from "lucide-react";
 import * as Schema from "effect/Schema";
@@ -73,18 +74,21 @@ const THREAD_SORTS = [
   "updated_at",
 ] as const satisfies ReadonlyArray<ThreadSort>;
 
+const PROJECT_ORDERS = SidebarProjectSortOrder.literals;
 const ROW_SIZES = CardRowSize.literals;
+const isProjectOrder = Schema.is(SidebarProjectSortOrder);
 const isRowSize = Schema.is(CardRowSize);
 
 /**
- * Sidebar view options beside Search. Grouping and two-line project rows write the same client
- * settings as Settings. Status-card row size and thread order stay on this computer. Which items
- * a row shows comes from Settings → Appearance.
+ * Sidebar view options beside Search. Grouping, project order, and two-line project rows write
+ * the same client settings as Settings. Status-card row size and thread order stay on this
+ * computer. Which items a row shows comes from Settings → Appearance.
  */
 export function SidebarViewMenu() {
   const gt = useGT();
   const folderMode = useClientSettings((settings) => settings.boringSidebarEnabled);
   const folderDetails = useClientSettings((settings) => settings.boringSidebarMultilineRows);
+  const projectOrder = useClientSettings((settings) => settings.sidebarProjectSortOrder);
   const [prefs, patchPrefs] = useR3SidebarView();
   const statusLabel = gt`Status`;
   const projectLabel = gt`Project`;
@@ -93,6 +97,11 @@ export function SidebarViewMenu() {
     manual: gt`Manual`,
     created_at: gt`Created at`,
     updated_at: gt`Last updated at`,
+  };
+  const projectOrderLabels: Record<SidebarProjectSortOrder, string> = {
+    updated_at: gt`Last user message`,
+    created_at: gt`Created at`,
+    manual: gt`Manual`,
   };
   const rowSizeLabels: Record<CardRowSize, string> = {
     full: gt`Full`,
@@ -147,7 +156,7 @@ export function SidebarViewMenu() {
         />
         <MenuPopup
           align="start"
-          className="min-w-52"
+          className="min-w-72"
           finalFocus={(closeType) => closeType === "keyboard"}
         >
           <MenuSub>
@@ -182,7 +191,7 @@ export function SidebarViewMenu() {
           <MenuSub>
             <MenuSubTrigger>
               <span className="flex min-w-0 flex-1 items-center gap-3">
-                {gt`Sort by`}
+                {gt`Thread order`}
                 <SubmenuValue
                   current={sortLabels[prefs.threadSort]}
                   labels={Object.values(sortLabels)}
@@ -202,6 +211,35 @@ export function SidebarViewMenu() {
                   <MenuRadioItem key={order} value={order}>
                     <span className="flex items-center gap-3">
                       {sortLabels[order]}
+                      <RadioCheck />
+                    </span>
+                  </MenuRadioItem>
+                ))}
+              </MenuRadioGroup>
+            </MenuSubPopup>
+          </MenuSub>
+          <MenuSub>
+            <MenuSubTrigger>
+              <span className="flex min-w-0 flex-1 items-center gap-3">
+                {gt`Project order`}
+                <SubmenuValue
+                  current={projectOrderLabels[projectOrder]}
+                  labels={PROJECT_ORDERS.map((order) => projectOrderLabels[order])}
+                />
+              </span>
+            </MenuSubTrigger>
+            <MenuSubPopup>
+              <MenuRadioGroup
+                value={projectOrder}
+                onValueChange={(value) => {
+                  if (!isProjectOrder(value)) return;
+                  void updateClientSettings({ sidebarProjectSortOrder: value });
+                }}
+              >
+                {PROJECT_ORDERS.map((order) => (
+                  <MenuRadioItem key={order} value={order}>
+                    <span className="flex items-center gap-3">
+                      {projectOrderLabels[order]}
                       <RadioCheck />
                     </span>
                   </MenuRadioItem>

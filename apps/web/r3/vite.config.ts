@@ -7,6 +7,7 @@ import * as NodePath from "node:path";
 import { defineConfig, mergeConfig, type Plugin } from "vite-plus";
 
 import upstreamConfig from "../vite.config";
+import { hideProjectFilterPill, isProjectFilterPillSource } from "./projectFilterPill";
 
 const webRoot = NodePath.resolve(import.meta.dirname, "..");
 const overridesRoot = NodePath.join(import.meta.dirname, "overrides");
@@ -58,6 +59,17 @@ function redirectSpecifier(specifier: string, wrapper: string): Plugin {
   };
 }
 
+function hideProjectFilterPillPlugin(): Plugin {
+  return {
+    name: "r3code:hide-project-filter-pill",
+    enforce: "pre",
+    transform(code, id) {
+      if (!isProjectFilterPillSource(id)) return null;
+      return hideProjectFilterPill(code);
+    },
+  };
+}
+
 function includeR3UnitTests(config: { test?: { projects?: unknown } }) {
   const projects = config.test?.projects;
   if (!Array.isArray(projects)) return;
@@ -76,6 +88,7 @@ export default defineConfig(async (env) => {
     root: webRoot,
     plugins: [
       overridesPlugin(),
+      hideProjectFilterPillPlugin(),
       redirectSpecifier(
         "@t3tools/client-runtime/state/thread-list",
         NodePath.join(import.meta.dirname, "sidebar", "partitionThreadList.ts"),

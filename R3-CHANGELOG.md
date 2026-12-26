@@ -17,6 +17,10 @@ A release version is the T3 Code version plus R3 Code's own version: `0.1.15-r3.
 
 ## Unreleased
 
+### Changed
+
+- **Project filter.** The sidebar no longer shows a pill under Search naming the selected projects. The project picker still shows and changes the filter. When that filter hides every thread, Show all projects remains.
+
 ## r3.0.1.10
 
 ### Changed

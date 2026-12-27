@@ -11,7 +11,7 @@ A release version is the T3 Code version plus R3 Code's own version: `0.1.15-r3.
 - **Builds:** macOS Apple silicon, Windows x64, and Linux x64 (AppImage and `.deb`), stable releases only. No nightly builds, package managers, or npm package.
 - **Phone:** there is no R3 Code phone app. T3 Code's iOS and Android apps connect to R3 Code; Grok Build (Legacy) shows a generic provider icon there. After "Check for updates", they offer the plain T3 Code version; updating installs the newest R3 Code build of it.
 - **T3's own apps:** T3 Code's phone apps and app.t3.codes follow T3's own diagnostics settings, also when they connect to R3 Code.
-- **Still named T3:** T3 Connect, the `t3` command, `t3code://` links, and messages that come from the server or are meant for agents.
+- **Still named T3:** T3 Connect, the `t3` command, `t3code://` links, and other messages that come from the server or are meant for agents.
 
 <!-- New entries go under Unreleased, as Added, Changed, or Fixed. Do not add a version heading. When T3 Code ships the same change, keep the entry and append "(in T3 Code since vX.Y.Z)". -->
 
@@ -20,6 +20,11 @@ A release version is the T3 Code version plus R3 Code's own version: `0.1.15-r3.
 ### Changed
 
 - **Project filter.** The sidebar no longer shows a pill under Search naming the selected projects. The project picker still shows and changes the filter. When that filter hides every thread, Show all projects remains.
+
+### Fixed
+
+- **Sidebar logo.** Screen readers now read it as R3 instead of T3.
+- **Sign-in and startup pages.** The pages that open in the browser for Codex sign-in, voice sign-in, and server startup now say R3 Code.
 
 ## r3.0.1.10
 

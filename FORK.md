@@ -36,7 +36,7 @@ Upstream's own workflows are disabled on this repository; they need T3's runners
 
 ## UI changes
 
-R3 Code's UI changes live in `apps/web/r3/`, not in `apps/web/src`, so merges never conflict on them. A file at `apps/web/r3/overrides/<path>` replaces `apps/web/src/<path>` when the web app is built. Release builds do this for the desktop app and the web UI that R3 servers serve: `.github/r3/rebrand.mjs` points the web build at `apps/web/r3/vite.config.ts` on the build commit. On `main`, `vp build` still builds upstream's UI.
+R3 Code's UI changes live in `apps/web/r3/`, not in `apps/web/src`, so merges never conflict on them. A file at `apps/web/r3/overrides/<path>` replaces `apps/web/src/<path>` when the web app is built. Release builds do this for the desktop app and the web UI that R3 servers serve: `.github/r3/rebrand.mjs` points the web build at `apps/web/r3/vite.config.ts` on the build commit. The dev server uses the same config (`dev` and `dev:built` in `apps/web/package.json`). On `main`, `vp build` still builds upstream's UI.
 
 - Import other app files through `~/`, not relative paths. Importing the replaced file itself gives upstream's version, so an override can wrap it.
 - Type each export as `typeof Upstream.<name>` (see `T3Wordmark.tsx`), so the typecheck fails when upstream's API changes incompatibly. The release runs it before pushing a merge.
@@ -66,16 +66,18 @@ A release version is the T3 Code version it is built on plus R3 Code's own `majo
 
 ## Branding
 
-Release builds are named R3 Code and carry the R3 mark, as upstream's [TRADEMARK.md](TRADEMARK.md) asks of forks that distribute builds. `main` keeps upstream's T3 Code branding, so merges never conflict on it; `.github/r3/rebrand.mjs` applies the branding at build time:
+Release builds are named R3 Code and carry the R3 mark, as upstream's [TRADEMARK.md](TRADEMARK.md) asks of forks that distribute builds. `main` keeps upstream's T3 Code name and production icons, so merges never conflict on them; `.github/r3/rebrand.mjs` applies the branding at build time:
 
-- replaces "T3 Code" with "R3 Code" in the web, desktop, and client-runtime source, re-keying the translation catalogs so other languages keep their translations,
+- replaces "T3 Code" with "R3 Code" in the web, desktop, and client-runtime source and on the browser pages the server shows (Codex sign-in, voice sign-in, startup), re-keying the translation catalogs so other languages keep their translations,
 - replaces the T3 mark with the R3 mark (`.github/r3/brand-source/r3-mark.txt`, the same Montserrat Bold as upstream's mark),
 - drops "(Beta)" from the app name and names the installers `R3-Code-*`,
 - copies the rendered icons from `.github/r3/brand/` over `assets/prod/`.
 
-It fails the build when an upstream change moves one of its targets; update the script, not `main`. Server-authored messages, agent-facing text, T3 Connect, the `t3` CLI, and `t3code://` links keep T3's names. To see the branding locally, run `node .github/r3/rebrand.mjs` in a scratch worktree after `vp i`; don't commit the result.
+It fails the build when an upstream change moves one of its targets; update the script, not `main`. Other server-authored messages, agent-facing text, T3 Connect, the `t3` CLI, and `t3code://` links keep T3's names. To see the branding locally, run `node .github/r3/rebrand.mjs` in a scratch worktree after `vp i`; don't commit the result.
 
 The icons in `.github/r3/brand/` are rendered from `.github/r3/brand-source/r3-app-icon.icon`. If upstream redesigns its icon, edit that project, run upstream's `vp run icons:export` against it, and export the macOS PNG from Icon Composer (macOS pre-Tahoe, Default, 1024pt, 1×).
+
+The dev and nightly icons are R3's on `main` itself: `assets/dev/`, `assets/nightly/`, and the dev copies in `apps/web/public/`. If a merge conflicts there, keep the fork's files. After an upstream redesign, put the R3 mark in that project's `text.svg`, run `vp run icons:export`, then `git restore assets/prod`, which the export also re-renders.
 
 ## Syncing with upstream by hand
 

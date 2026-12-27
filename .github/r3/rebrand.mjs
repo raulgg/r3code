@@ -49,6 +49,18 @@ replaceOnce(
   'if (input.stageLabel.trim().toLowerCase() === "latest") {',
   'if (["latest", "beta"].includes(input.stageLabel.trim().toLowerCase())) {',
 );
+// The sidebar mark's screen reader label is a bare "T3", which the name pass below misses.
+replaceOnce(
+  "apps/web/src/components/sidebar/SidebarChrome.tsx",
+  '<T3Wordmark aria-label="T3"',
+  '<T3Wordmark aria-label="R3"',
+);
+// The Codex sign-in page splits the name across tags, so the name pass misses it too.
+replaceOnce(
+  "apps/server/src/provider/codexAuthCallback.raw.html",
+  '<div class="brand"><strong>T3</strong> Code</div>',
+  '<div class="brand"><strong>R3</strong> Code</div>',
+);
 // Build the web app with the fork's UI overrides.
 replaceOnce(
   "apps/web/package.json",
@@ -70,6 +82,14 @@ const ROOTS = [
   "apps/desktop/resources",
   "packages/client-runtime/src",
   "packages/shared/src/promptLinksCopy.ts",
+  // Browser pages the server shows: Codex sign-in, voice sign-in, and startup.
+  "apps/server/src/provider/codexAuthCallback.raw.html",
+  "apps/server/src/provider/CodexAuthCallbackPage.ts",
+  "packages/shared/src/codexAuthCallback.ts",
+  "apps/server/src/speech/signIn.raw.html",
+  "apps/server/src/speech/http.ts",
+  "apps/server/src/startup.raw.html",
+  "apps/server/src/httpResponseErrorGuard.ts",
   "scripts/build-desktop-artifact.ts",
   "assets/prod/logo.svg",
   "assets/prod/app-icon.icon/Assets/text.svg",

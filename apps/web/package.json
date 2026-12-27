@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "build:ghostty-wasm": "bash scripts/build-libghostty-wasm.sh",
-    "dev": "vp dev",
-    "dev:built": "vp build --watch",
+    "dev": "vp dev --config r3/vite.config.ts",
+    "dev:built": "vp build --watch --config r3/vite.config.ts",
     "build": "vp build",
     "i18n:generate": "gt generate",
     "preview": "vp preview",

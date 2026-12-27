@@ -1,6 +1,6 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Vite loads this config before an Effect runtime exists.
-// R3 Code fork: builds apps/web with the files in ./overrides in place of upstream's. Release
-// builds use this config through .github/r3/rebrand.mjs. See FORK.md.
+// R3 Code fork: builds apps/web with the files in ./overrides in place of upstream's. The dev
+// server uses it directly, release builds through .github/r3/rebrand.mjs. See FORK.md.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
@@ -63,9 +63,12 @@ function hideProjectFilterPillPlugin(): Plugin {
   return {
     name: "r3code:hide-project-filter-pill",
     enforce: "pre",
-    transform(code, id) {
-      if (!isProjectFilterPillSource(id)) return null;
-      return hideProjectFilterPill(code);
+    transform: {
+      order: "pre",
+      handler(code, id) {
+        if (!isProjectFilterPillSource(id)) return null;
+        return hideProjectFilterPill(code);
+      },
     },
   };
 }
@@ -88,7 +91,6 @@ export default defineConfig(async (env) => {
     root: webRoot,
     plugins: [
       overridesPlugin(),
-      hideProjectFilterPillPlugin(),
       redirectSpecifier(
         "@t3tools/client-runtime/state/thread-list",
         NodePath.join(import.meta.dirname, "sidebar", "partitionThreadList.ts"),
@@ -103,6 +105,9 @@ export default defineConfig(async (env) => {
       ),
     ],
   });
+  // First: it matches Sidebar.tsx's source text, which the React plugin (dev) and the
+  // translation compiler (builds) rewrite.
+  config.plugins = [hideProjectFilterPillPlugin(), ...(config.plugins ?? [])];
   includeR3UnitTests(config);
   return config;
 });

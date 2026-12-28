@@ -102,8 +102,7 @@ require apps/server/src/policy/ManagedPolicy.ts r3ManagedSettings "Agent feedbac
 require packages/contracts/src/settings.ts 'SidebarProjectSortOrder = Schema.Literals(["manual", "created_at", "updated_at"])' "Project order no longer lists Manual, Created at, then Last user message."
 require packages/contracts/src/settings.ts 'providerOrder: Schema.optionalKey' "The providerOrder settings patch is gone."
 require packages/contracts/src/settings.ts 'providerOrder: Schema.Array' "The providerOrder server setting is gone."
-require apps/web/src/components/chat/ProviderModelPicker.tsx orderProviderInstancesForDisplay "Model pickers no longer follow the saved provider order."
-require apps/web/src/components/chat/ChatComposer.tsx orderProviderInstancesForDisplay "The @ menu no longer follows the saved provider order."
-require apps/web/src/components/settings/ProviderSettingsPanel.tsx byProviderOrder "Settings → Providers no longer lists providers in the saved order."
-require apps/web/src/components/settings/ProviderSettingsPanel.tsx ProviderOrderButton "Settings → Providers lost the Provider order button."
+# The R3 build adds the order button next to this action and sorts rows through this import.
+require apps/web/src/components/settings/ProviderSettingsPanel.tsx '<ProviderUpdatesAction />' "Settings → Providers no longer renders ProviderUpdatesAction, so the Provider order button is gone."
+require apps/web/src/components/settings/ProviderSettingsPanel.tsx '"@t3tools/client-runtime/provider-instance-settings"' "Settings → Providers no longer imports provider-instance-settings, so its rows ignore the saved order."
 exit "$failed"

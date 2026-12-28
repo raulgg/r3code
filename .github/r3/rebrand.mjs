@@ -61,6 +61,12 @@ replaceOnce(
   '<div class="brand"><strong>T3</strong> Code</div>',
   '<div class="brand"><strong>R3</strong> Code</div>',
 );
+// Startup recovery sends people to this repository's releases.
+replaceOnce(
+  "apps/desktop/src/app/DesktopStartupRecovery.ts",
+  'const RELEASES_URL = "https://github.com/pingdotgg/t3code/releases";',
+  'const RELEASES_URL = "https://github.com/raulgg/r3code/releases";',
+);
 // Build the web app with the fork's UI overrides.
 replaceOnce(
   "apps/web/package.json",

@@ -1,4 +1,4 @@
-// `merge vX.Y.Z` merges an upstream release and re-applies small fork edits that conflict;
+// `merge vX.Y.Z` merges a release, keeping the fork's README.md, icons and small edits;
 // `lockfile [file]` then puts the fork's packages back in upstream's lockfile (see FORK.md).
 // The release also runs this next to the push token, so it uses only git and Node.js
 // built-ins; only `lockfile` without a file runs anything else (`vp`).
@@ -11,6 +11,38 @@ const UPSTREAM = "https://github.com/pingdotgg/t3code";
 const LOCKFILE = "pnpm-lock.yaml";
 const MAX_EDIT_LINES = 3;
 const MARKER_SIZE = 40;
+// R3's dev and nightly icons. A merge keeps these when both sides change one.
+const FORK_ICONS = [
+  "apps/web/public/apple-touch-icon.png",
+  "apps/web/public/favicon-16x16.png",
+  "apps/web/public/favicon-32x32.png",
+  "apps/web/public/favicon.ico",
+  "apps/web/public/icon-192x192.png",
+  "apps/web/public/icon-512x512.png",
+  "assets/dev/app-icon.icon/Assets/annotations.svg",
+  "assets/dev/app-icon.icon/Assets/text.svg",
+  "assets/dev/blueprint-ios-1024.png",
+  "assets/dev/blueprint-macos-1024.png",
+  "assets/dev/blueprint-universal-1024.png",
+  "assets/dev/blueprint-web-apple-touch-180.png",
+  "assets/dev/blueprint-web-favicon-16x16.png",
+  "assets/dev/blueprint-web-favicon-32x32.png",
+  "assets/dev/blueprint-web-favicon.ico",
+  "assets/dev/blueprint-web-icon-192x192.png",
+  "assets/dev/blueprint-web-icon-512x512.png",
+  "assets/dev/blueprint-windows.ico",
+  "assets/nightly/app-icon.icon/Assets/text.svg",
+  "assets/nightly/nightly-ios-1024.png",
+  "assets/nightly/nightly-macos-1024.png",
+  "assets/nightly/nightly-universal-1024.png",
+  "assets/nightly/nightly-web-apple-touch-180.png",
+  "assets/nightly/nightly-web-favicon-16x16.png",
+  "assets/nightly/nightly-web-favicon-32x32.png",
+  "assets/nightly/nightly-web-favicon.ico",
+  "assets/nightly/nightly-web-icon-192x192.png",
+  "assets/nightly/nightly-web-icon-512x512.png",
+  "assets/nightly/nightly-windows.ico",
+];
 
 const temp = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "r3-merge-"));
 process.on("exit", () => NodeFS.rmSync(temp, { recursive: true, force: true }));
@@ -110,9 +142,11 @@ function merge(tag) {
   if (!/^v\d+\.\d+\.\d+$/u.test(tag ?? "")) throw new Error(`Not an upstream stable tag: ${tag}`);
   git("fetch", "--no-tags", UPSTREAM, `refs/tags/${tag}`);
 
-  // README.md is the fork's own. The lockfile starts from upstream's; `lockfile` adds to it.
+  // README.md and the icons are the fork's own. The lockfile starts from upstream's; `lockfile`
+  // adds to it.
   const attributes = NodePath.join(temp, "attributes");
-  NodeFS.writeFileSync(attributes, `/README.md merge=ours\n/${LOCKFILE} merge=theirs\n`);
+  const ours = ["README.md", ...FORK_ICONS].map((file) => `/${file} merge=ours\n`).join("");
+  NodeFS.writeFileSync(attributes, `${ours}/${LOCKFILE} merge=theirs\n`);
   const message = `chore: merge upstream ${tag}`;
   const config = [
     `core.attributesFile=${attributes}`,

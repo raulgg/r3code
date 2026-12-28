@@ -26,6 +26,7 @@ A release version is the T3 Code version plus R3 Code's own version: `0.1.15-r3.
 - **Grok Build (Legacy) background commands.** A thread no longer stays on Working while a command Grok started in the background runs. The turn ends after Grok's reply, and the thread wakes when the command finishes.
 - **Sidebar logo.** Screen readers now read it as R3 instead of T3.
 - **Sign-in and startup pages.** The pages that open in the browser for Codex sign-in, voice sign-in, and server startup now say R3 Code.
+- **Project menu in right-to-left languages.** The "Add project" row now takes its text direction from its label.
 
 ## r3.0.1.10
 

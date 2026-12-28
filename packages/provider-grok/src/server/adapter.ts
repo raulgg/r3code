@@ -78,7 +78,7 @@ import {
 
 const isXAiPromptFailureText = Schema.is(XAiPromptFailureText);
 
-const GROK_PROVIDER = ProviderDriverKind.make("grok");
+export const GROK_PROVIDER = ProviderDriverKind.make("grok");
 const GROK_DRIVER_KIND = GROK_PROVIDER;
 const isAcpRequestError = Schema.is(EffectAcpErrors.AcpRequestError);
 

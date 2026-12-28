@@ -1,0 +1,68 @@
+name: R3 Checks
+
+# Fork-only (R3 Code, see FORK.md). Runs the release's checks on every PR: the fork's
+# touchpoints, its typecheck and tests, and the R3 web build.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, stacked, labeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: r3-checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      should-run: ${{ steps.gate.outputs.should-run }}
+    steps:
+      - id: gate
+        uses: raulgg/stack-ci-gate@v1
+
+  checks:
+    name: Fork checks
+    needs: [gate]
+    if: github.repository == 'raulgg/r3code'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      # A scheduled run merges upstream main here, before the checks.
+      - name: Check the fork survived the merge
+        run: bash .github/r3/check-fork.sh
+
+      - name: Setup dependencies
+        if: needs.gate.outputs.should-run == 'true'
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=t3... --filter=@t3tools/web... --filter=@t3tools/desktop... --filter=@t3tools/client-runtime... --filter=@t3tools/provider-grok... --filter=@t3tools/scripts... --filter=@t3tools/oxlint-plugin-t3code...
+
+      - name: Typecheck and test the fork
+        if: needs.gate.outputs.should-run == 'true'
+        run: bash .github/r3/test-fork.sh
+
+      - name: Prepare R3 branding
+        if: needs.gate.outputs.should-run == 'true'
+        run: node .github/r3/rebrand.mjs
+
+      - name: Build the R3 web app
+        if: needs.gate.outputs.should-run == 'true'
+        working-directory: apps/web
+        run: vp run build

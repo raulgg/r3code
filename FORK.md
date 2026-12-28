@@ -10,7 +10,7 @@ Grok Build (Legacy) keeps the `grok` driver kind, so settings, threads, and `~/.
 
 `.github/workflows/r3-release.yml` checks hourly for a new upstream stable tag (`vX.Y.Z`). For each one it:
 
-1. merges the tag into `main` with `.github/r3/merge-upstream.mjs` and checks that the fork's touchpoints survived the merge,
+1. merges the tag into `main` with `.github/r3/merge-upstream.mjs`, checks that the fork's touchpoints survived the merge (`.github/r3/check-fork.sh`), runs the fork's typecheck and tests (`.github/r3/test-fork.sh`), and builds the R3 web app,
 2. repeats that merge on a clean machine, pushes it, and applies R3 Code branding on a throwaway build commit (branch `r3-build`),
 3. builds macOS arm64, Windows x64, and Linux x64 AppImage desktop apps plus CLI archives from that commit with upstream's `release-desktop.yml` on GitHub-hosted runners,
 4. signs the macOS app with the fork's certificate (`.github/r3/resign-mac.sh`),
@@ -32,6 +32,8 @@ Secrets on this repository:
 
 The certificate is self-signed, so the first macOS install needs `xattr -dr com.apple.quarantine "/Applications/R3 Code.app"`; updates after that install themselves. Windows shows a SmartScreen warning on first install.
 
+`.github/workflows/r3-checks.yml` runs `check-fork.sh` on every PR. `test-fork.sh` and the R3 web build run where the stack gate allows; it skips them on a PR in the middle of a stack, and a `stack-ci:run` label forces them.
+
 Upstream's own workflows are disabled on this repository; they need T3's runners and secrets.
 
 ## UI changes
@@ -39,7 +41,7 @@ Upstream's own workflows are disabled on this repository; they need T3's runners
 R3 Code's UI changes live in `apps/web/r3/`, not in `apps/web/src`, so merges never conflict on them. A file at `apps/web/r3/overrides/<path>` replaces `apps/web/src/<path>` when the web app is built. Release builds do this for the desktop app and the web UI that R3 servers serve: `.github/r3/rebrand.mjs` points the web build at `apps/web/r3/vite.config.ts` on the build commit. The dev server uses the same config (`dev` and `dev:built` in `apps/web/package.json`). On `main`, `vp build` still builds upstream's UI.
 
 - Import other app files through `~/`, not relative paths. Importing the replaced file itself gives upstream's version, so an override can wrap it.
-- Type each export as `typeof Upstream.<name>` (see `T3Wordmark.tsx`), so the typecheck fails when upstream's API changes incompatibly. The release runs it before pushing a merge.
+- Type each export as `typeof Upstream.<name>` (see `T3Wordmark.tsx`), so the typecheck fails when upstream's API changes incompatibly. The release runs it before pushing a merge, and the PR check runs it where the stack gate allows.
 - Write "T3 Code" in copy; branding renames it. Text that upstream doesn't have shows in English in every language.
 - The build fails when a replaced file is moved, deleted, or no longer imported.
 - A package import can be sent to a wrapper in this directory from `r3/vite.config.ts`. `@t3tools/shared/favicon` goes to `favicon.ts`, so chat and preview-tab icons come from DuckDuckGo. The wrapper imports the real module by a relative path and must not call upstream's `faviconUrlForOrigin`, or that Google URL stays in the bundle.
@@ -88,7 +90,8 @@ git fetch upstream --tags
 node .github/r3/merge-upstream.mjs merge vX.Y.Z
 node .github/r3/merge-upstream.mjs lockfile
 vp i
-(cd packages/provider-grok && vp run typecheck && vp run test)
+bash .github/r3/check-fork.sh
+bash .github/r3/test-fork.sh
 vp run check:changed HEAD^1
 ```
 
@@ -98,11 +101,11 @@ Merge rather than rebase so the fork's changes stay one reviewable diff against 
 
 ## Where the fork touches upstream
 
-All adapter logic lives in `packages/provider-grok`, which upstream deleted, so merges never conflict there. When upstream changes a shared API, fix it inside the package (copy a helper locally instead of re-exporting it from a shared package). The release automation lives in fork-only files: `.github/workflows/r3-release.yml` and `.github/r3/`. `README.md` is the fork's own and `merge-upstream.mjs` keeps it; `R3-CHANGELOG.md` and this file don't exist upstream.
+All adapter logic lives in `packages/provider-grok`, which upstream deleted, so merges never conflict there. When upstream changes a shared API, fix it inside the package (copy a helper locally instead of re-exporting it from a shared package). The release automation and PR checks live in fork-only files: `.github/workflows/r3-release.yml`, `.github/workflows/r3-checks.yml`, and `.github/r3/`. `README.md` is the fork's own and `merge-upstream.mjs` keeps it; `R3-CHANGELOG.md` and this file don't exist upstream.
 
 R3 Code sends no product usage data. `server.ts` imports `AnalyticsService` from the fork-only `apps/server/src/telemetry/r3NoAnalytics.ts`, a no-op, so upstream's real service (which creates the install ID and posts to `ingest.t3.codes`) stays in the tree but is never built. Agent feedback is hidden as well, since its reports went through that service. Relay client tracing needs credentials that `release-desktop.yml` loads only when `relay_client_tracing` is true, and this workflow passes false.
 
-The "Check the fork survived the merge" step guards this. It fails the release when `server.ts` imports the real service again, when anything else builds it, when a tracking host, key or SDK dependency shows up, or when a file outside its allowlist reads the telemetry opt-outs (`DO_NOT_TRACK`, `T3CODE_TELEMETRY_ENABLED`, `isDoNotTrackSet`, `isRelayTracingEnabled`), since upstream's trackers all honor them. The bundle job also fails if a relay tracing destination is baked into the bundle. When a guard fails, read the code it names: if it sends usage data, route it through `r3NoAnalytics.ts` or switch it off in the fork; if it doesn't, add its path to the allowlist in that step.
+`.github/r3/check-fork.sh` guards this. It fails the release and the PR check when `server.ts` imports the real service again, when anything else builds it, when a tracking host, key or SDK dependency shows up, or when a file outside its allowlist reads the telemetry opt-outs (`DO_NOT_TRACK`, `T3CODE_TELEMETRY_ENABLED`, `isDoNotTrackSet`, `isRelayTracingEnabled`), since upstream's trackers all honor them. The bundle job also fails if a relay tracing destination is baked into the bundle. When a guard fails, read the code it names: if it sends usage data, route it through `r3NoAnalytics.ts` or switch it off in the fork; if it doesn't, add its path to the allowlist in that script.
 
 Provider order lives in the fork-only files `apps/web/src/providerOrder.ts` and `apps/web/src/components/settings/ProviderOrderDialog.tsx`. The picker, the @ menu, and Settings → Providers follow it. Selection and new threads do not.
 

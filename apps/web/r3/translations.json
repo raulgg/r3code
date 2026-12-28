@@ -1,0 +1,52 @@
+{
+  "de": {
+    "232426c7d27d46d1": "Anbieterreihenfolge",
+    "926b9873ccb13c7f": "Anbieterreihenfolge",
+    "4604122aacd5a8e2": "Ziehe einen Anbieter, oder nutze die Pfeilschaltflächen, um die Reihenfolge in der Modellauswahl zu wählen; Anbieter, die du später hinzufügst, kommen ans Ende."
+  },
+  "es": {
+    "232426c7d27d46d1": "Orden de proveedores",
+    "926b9873ccb13c7f": "Orden de proveedores",
+    "4604122aacd5a8e2": "Arrastra un proveedor, o usa los botones de flecha, para elegir el orden en el selector de modelos; los proveedores que añadas después van al final."
+  },
+  "fr": {
+    "232426c7d27d46d1": "Ordre des fournisseurs",
+    "926b9873ccb13c7f": "Ordre des fournisseurs",
+    "4604122aacd5a8e2": "Faites glisser un fournisseur, ou utilisez les boutons fléchés, pour choisir l’ordre dans le sélecteur de modèle ; les fournisseurs que vous ajoutez ensuite vont à la fin."
+  },
+  "ja": {
+    "232426c7d27d46d1": "プロバイダーの順序",
+    "926b9873ccb13c7f": "プロバイダーの順序",
+    "4604122aacd5a8e2": "プロバイダーをドラッグするか、矢印ボタンで、モデルの選択での並び順を選んでください。あとから追加したプロバイダーは末尾に入ります。"
+  },
+  "ko": {
+    "232426c7d27d46d1": "제공자 순서",
+    "926b9873ccb13c7f": "제공자 순서",
+    "4604122aacd5a8e2": "제공자를 끌어 옮기거나 화살표 버튼으로 모델 선택기의 순서를 정하세요. 나중에 추가하는 제공자는 맨 뒤에 옵니다."
+  },
+  "pl": {
+    "232426c7d27d46d1": "Kolejność dostawców",
+    "926b9873ccb13c7f": "Kolejność dostawców",
+    "4604122aacd5a8e2": "Przeciągnij dostawcę albo użyj przycisków ze strzałkami, aby ustalić kolejność w selektorze modeli; dostawcy dodani później trafiają na koniec."
+  },
+  "pt-BR": {
+    "232426c7d27d46d1": "Ordem dos provedores",
+    "926b9873ccb13c7f": "Ordem dos provedores",
+    "4604122aacd5a8e2": "Arraste um provedor, ou use os botões de seta, para escolher a ordem no seletor de modelos; os provedores que você adicionar depois vão para o fim."
+  },
+  "ru": {
+    "232426c7d27d46d1": "Порядок провайдеров",
+    "926b9873ccb13c7f": "Порядок провайдеров",
+    "4604122aacd5a8e2": "Перетащите провайдера или используйте кнопки со стрелками, чтобы задать порядок в выборе модели; провайдеры, добавленные позже, окажутся в конце."
+  },
+  "sv": {
+    "232426c7d27d46d1": "Ordning på leverantörer",
+    "926b9873ccb13c7f": "Ordning på leverantörer",
+    "4604122aacd5a8e2": "Dra en leverantör, eller använd pilknapparna, för att välja ordningen i modellväljaren; leverantörer du lägger till senare hamnar sist."
+  },
+  "zh": {
+    "232426c7d27d46d1": "提供方顺序",
+    "926b9873ccb13c7f": "提供方顺序",
+    "4604122aacd5a8e2": "拖动提供方，或使用箭头按钮，来选择模型选择器中的顺序；之后添加的提供方会排在末尾。"
+  }
+}

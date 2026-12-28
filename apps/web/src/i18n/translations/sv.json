@@ -12879,8 +12879,5 @@
   "bb1270b2126e33f3": ["På ", ["count"], " miljöer"],
   "7411bdeb7cecff5d": ["Logga ut alla andra klienter på ", ["environment"], "?"],
   "a3ba97233cdeb61c": ["Logga ut alla andra klienter på ", ["count"], " miljöer?"],
-  "5effc6199cade99e": ["Länkar från andra datorer slutar fungera: ", ["machines"], "."],
-  "232426c7d27d46d1": "Ordning på leverantörer",
-  "926b9873ccb13c7f": "Ordning på leverantörer",
-  "4604122aacd5a8e2": "Dra en leverantör, eller använd pilknapparna, för att välja ordningen i modellväljaren; leverantörer du lägger till senare hamnar sist."
+  "5effc6199cade99e": ["Länkar från andra datorer slutar fungera: ", ["machines"], "."]
 }

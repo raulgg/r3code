@@ -87,7 +87,6 @@ import { useStableCallback } from "../../hooks/useStableCallback";
 import { ensureLocalApi } from "../../localApi";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { cn } from "../../lib/utils";
-import { byProviderOrder } from "../../providerOrder";
 import { useEnvironments, type EnvironmentPresentation } from "../../state/environments";
 import {
   EMPTY_SERVER_PROVIDERS,
@@ -116,7 +115,6 @@ import {
 import { Switch } from "../ui/switch";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { AddProviderInstanceDialog } from "./AddProviderInstanceDialog";
-import { ProviderOrderButton } from "./ProviderOrderDialog";
 import { useManagedPolicy } from "~/state/managedPolicy";
 import { ExpandableText } from "./ExpandableText";
 import { IntervalSecondsField } from "./IntervalSecondsField";
@@ -526,9 +524,7 @@ export function EnvironmentProviderSettings({
     },
   );
 
-  const rows = deriveProviderInstanceRows(settings, serverProviders, openInstanceId).toSorted(
-    byProviderOrder(settings.providerOrder),
-  );
+  const rows = deriveProviderInstanceRows(settings, serverProviders, openInstanceId);
   // A provider that was asked for but is gone is not swapped for another account.
   const openRow = rows.find(
     (row) => openInstanceId === undefined || row.instanceId === openInstanceId,
@@ -751,7 +747,6 @@ export function EnvironmentProviderSettings({
               label={gt`Refresh provider status`}
             />
             <ProviderUpdatesAction />
-            <ProviderOrderButton environmentId={environmentId} readOnly={readOnly} rows={rows} />
             {canAddProvider ? (
               <Button size="xs" variant="outline" onClick={openAddDialog}>
                 <PlusIcon />

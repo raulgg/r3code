@@ -8,6 +8,7 @@ import { defineConfig, mergeConfig, type Plugin } from "vite-plus";
 
 import upstreamConfig from "../vite.config";
 import { hideProjectFilterPill, isProjectFilterPillSource } from "./projectFilterPill";
+import r3Translations from "./translations.json" with { type: "json" };
 
 const webRoot = NodePath.resolve(import.meta.dirname, "..");
 const overridesRoot = NodePath.join(import.meta.dirname, "overrides");
@@ -73,6 +74,28 @@ function hideProjectFilterPillPlugin(): Plugin {
   };
 }
 
+// Adds the text only R3 has to upstream's catalogs, which stay as upstream wrote them.
+function translationsPlugin(): Plugin {
+  const pending = new Map(Object.entries(r3Translations));
+  return {
+    name: "r3code:translations",
+    enforce: "pre",
+    transform: {
+      filter: { id: /\/src\/i18n\/translations\/[^/]+\.json$/ },
+      handler(code, id) {
+        const locale = NodePath.basename(id, ".json");
+        const added = r3Translations[locale as keyof typeof r3Translations];
+        if (!added) return null;
+        pending.delete(locale);
+        return { code: JSON.stringify({ ...JSON.parse(code), ...added }), map: null };
+      },
+    },
+    generateBundle() {
+      if (pending.size > 0) this.error(`No catalog to add to: ${[...pending.keys()].join(", ")}`);
+    },
+  };
+}
+
 function includeR3UnitTests(config: { test?: { projects?: unknown } }) {
   const projects = config.test?.projects;
   if (!Array.isArray(projects)) return;
@@ -91,6 +114,7 @@ export default defineConfig(async (env) => {
     root: webRoot,
     plugins: [
       overridesPlugin(),
+      translationsPlugin(),
       redirectSpecifier(
         "@t3tools/client-runtime/state/thread-list",
         NodePath.join(import.meta.dirname, "sidebar", "partitionThreadList.ts"),
@@ -98,6 +122,10 @@ export default defineConfig(async (env) => {
       redirectSpecifier(
         "@t3tools/shared/favicon",
         NodePath.join(import.meta.dirname, "favicon.ts"),
+      ),
+      redirectSpecifier(
+        "@t3tools/client-runtime/provider-instance-settings",
+        NodePath.join(import.meta.dirname, "providerInstanceSettings.ts"),
       ),
       redirectSpecifier(
         "@t3tools/shared/markdownHast",

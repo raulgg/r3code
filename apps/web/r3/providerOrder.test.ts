@@ -4,13 +4,13 @@ import { DEFAULT_SERVER_SETTINGS, type ServerSettings } from "@t3tools/contracts
 import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
 import { describe, expect, it } from "vite-plus/test";
 
-import { APP_VERSION } from "./branding";
+import { APP_VERSION } from "~/branding";
 import {
   byProviderOrder,
   orderProviderInstancesForDisplay,
   supportsProviderOrder,
 } from "./providerOrder";
-import { providerInstanceEntriesFor } from "./providerInstances";
+import { providerInstanceEntriesFor } from "~/providerInstances";
 
 const id = (value: string) => ProviderInstanceId.make(value);
 

@@ -17,6 +17,10 @@ A release version is the T3 Code version plus R3 Code's own version: `0.1.15-r3.
 
 ## Unreleased
 
+### Fixed
+
+- **View options.** Choosing Group by, Thread order, Project order, or Row size closes the menu.
+
 ## r3.0.1.11
 
 ### Changed

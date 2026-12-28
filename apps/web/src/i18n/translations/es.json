@@ -13139,8 +13139,5 @@
   "bb1270b2126e33f3": ["En ", ["count"], " entornos"],
   "7411bdeb7cecff5d": ["¿Cerrar la sesión de los demás clientes en ", ["environment"], "?"],
   "a3ba97233cdeb61c": ["¿Cerrar la sesión de los demás clientes en ", ["count"], " entornos?"],
-  "5effc6199cade99e": ["Los vínculos de otros equipos dejan de funcionar: ", ["machines"], "."],
-  "232426c7d27d46d1": "Orden de proveedores",
-  "926b9873ccb13c7f": "Orden de proveedores",
-  "4604122aacd5a8e2": "Arrastra un proveedor, o usa los botones de flecha, para elegir el orden en el selector de modelos; los proveedores que añadas después van al final."
+  "5effc6199cade99e": ["Los vínculos de otros equipos dejan de funcionar: ", ["machines"], "."]
 }

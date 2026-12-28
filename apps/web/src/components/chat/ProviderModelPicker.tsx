@@ -2,9 +2,7 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
 import { ANTIGRAVITY_DEFAULT_MODEL } from "@t3tools/contracts/model";
 import type { ProviderInstanceId, ProviderDriverKind } from "@t3tools/contracts/providerInstance";
-import type { ServerSettings } from "@t3tools/contracts/settings";
-import { RegistryContext, useAtomValue } from "@effect/atom-react";
-import * as Atom from "effect/reactivity/Atom";
+import { RegistryContext } from "@effect/atom-react";
 import { T, useGT, plural, part } from "gt-react";
 import {
   createContext,
@@ -31,22 +29,12 @@ import {
   shouldShowInstanceBadge,
   type ProviderInstanceEntry,
 } from "../../providerInstances";
-import { orderProviderInstancesForDisplay } from "../../providerOrder";
 import { ComposerControl, type ComposerControlSize } from "./ComposerControl";
 import { takeOpenTarget, useComposerMenuProps } from "./composerEventScope";
 import { shortcutLabelForCommand } from "../../keybindings";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-
-const noEnvironmentSettingsAtom = Atom.make<ServerSettings | null>(null);
-
-function useProviderOrder(environmentId: EnvironmentId | null) {
-  const settings = useAtomValue(
-    environmentId ? serverEnvironment.settingsValueAtom(environmentId) : noEnvironmentSettingsAtom,
-  );
-  return settings?.providerOrder;
-}
 
 /** Holds the page still behind the open picker; its lifetime is the popup element's. */
 function lockBackgroundScroll(popup: HTMLElement | null) {
@@ -154,8 +142,6 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   const [uncontrolledIsMenuOpen, setUncontrolledIsMenuOpen] = useState(false);
   const isMenuOpen = props.open ?? uncontrolledIsMenuOpen;
   const registry = useContext(RegistryContext);
-  const providerOrder = useProviderOrder(props.environmentId);
-  const instanceEntries = orderProviderInstancesForDisplay(props.instanceEntries, providerOrder);
   const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
     reportFailure: false,
   });
@@ -181,7 +167,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   const docked = props.effortColumn !== undefined;
 
   const activeEntry =
-    instanceEntries.find((entry) => entry.instanceId === props.activeInstanceId) ?? null;
+    props.instanceEntries.find((entry) => entry.instanceId === props.activeInstanceId) ?? null;
 
   const activeInstanceId = props.activeInstanceId;
   const selectedInstanceOptions = props.modelOptionsByInstance.get(activeInstanceId) ?? [];
@@ -206,10 +192,10 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
     ? withUnavailable(getDisplayModelName(selectedModel), selectedModel.isUnavailable)
     : triggerTitle;
   const showInstanceBadge =
-    activeEntry !== null && shouldShowInstanceBadge(activeEntry, instanceEntries);
+    activeEntry !== null && shouldShowInstanceBadge(activeEntry, props.instanceEntries);
   const instanceBadgeText =
     activeEntry !== null && showInstanceBadge
-      ? resolveProviderInstanceInitials(activeEntry, instanceEntries)
+      ? resolveProviderInstanceInitials(activeEntry, props.instanceEntries)
       : undefined;
 
   const setIsMenuOpen = (open: boolean) => {
@@ -264,7 +250,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
     ? shortcutLabelForCommand(props.keybindings, "modelPicker.toggle")
     : null;
   const selectedEntries = props.selectedModels?.map((selection) => {
-    const entry = instanceEntries.find(
+    const entry = props.instanceEntries.find(
       (candidate) => candidate.instanceId === selection.instanceId,
     );
     const model = resolveModelPickerSelectedModel({
@@ -344,7 +330,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
         : {})}
       lockedProvider={props.lockedProvider}
       lockedContinuationGroupKey={props.lockedContinuationGroupKey ?? null}
-      instanceEntries={instanceEntries}
+      instanceEntries={props.instanceEntries}
       {...(props.keybindings ? { keybindings: props.keybindings } : {})}
       modelOptionsByInstance={props.modelOptionsByInstance}
       terminalOpen={props.terminalOpen ?? false}

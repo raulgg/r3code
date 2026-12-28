@@ -3,7 +3,7 @@ import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { parseR3Version } from "@t3tools/shared/r3Release";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 
-import { APP_VERSION } from "./branding";
+import { APP_VERSION } from "~/branding";
 
 /** First R3 release whose server keeps `providerOrder`. Older hosts drop the key. */
 const PROVIDER_ORDER_SINCE_R3 = "0.1.8";

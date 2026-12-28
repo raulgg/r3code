@@ -11,7 +11,7 @@ import { restrictToParentElement, restrictToVerticalAxis } from "@dnd-kit/modifi
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useAtomValue } from "@effect/atom-react";
-import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import { AuthProvidersManageScope, AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
   ProviderDriverKind,
@@ -22,13 +22,14 @@ import { T, useGT } from "gt-react";
 import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, GripVerticalIcon } from "lucide-react";
 import { useState } from "react";
 
-import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "../../hooks/useSettings";
-import { cn } from "../../lib/utils";
-import { supportsProviderOrder } from "../../providerOrder";
-import { providersIgnoringCheckedAtAtom, serverEnvironment } from "../../state/server";
-import { useEnvironmentScope } from "../../state/session";
-import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
-import { Button } from "../ui/button";
+import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "~/hooks/useSettings";
+import { cn } from "~/lib/utils";
+import { deriveProviderInstanceRows } from "../providerInstanceSettings";
+import { supportsProviderOrder } from "../providerOrder";
+import { providersIgnoringCheckedAtAtom, serverEnvironment } from "~/state/server";
+import { useEnvironmentScope } from "~/state/session";
+import { ProviderInstanceIcon } from "~/components/chat/ProviderInstanceIcon";
+import { Button } from "~/components/ui/button";
 import {
   Dialog,
   DialogDescription,
@@ -37,9 +38,9 @@ import {
   DialogPanel,
   DialogPopup,
   DialogTitle,
-} from "../ui/dialog";
-import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { providerClients } from "./providerDriverMeta";
+} from "~/components/ui/dialog";
+import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
+import { providerClients } from "~/components/settings/providerDriverMeta";
 
 export interface ProviderOrderRow {
   readonly instanceId: ProviderInstanceId;
@@ -81,20 +82,21 @@ function visibleOrder(
   ];
 }
 
-export function ProviderOrderButton(props: {
-  readonly environmentId: EnvironmentId;
-  readonly readOnly: boolean;
-  readonly rows: ReadonlyArray<ProviderOrderRow>;
-}) {
+export function ProviderOrderButton(props: { readonly environmentId: EnvironmentId }) {
   const gt = useGT();
   const canWrite = useEnvironmentScope(props.environmentId, AuthSettingsWriteScope);
+  // Without it Settings → Providers is read-only, and the button stays hidden there.
+  const canManageProviders = useEnvironmentScope(props.environmentId, AuthProvidersManageScope);
+  const settings = useEnvironmentSettings(props.environmentId);
+  const providers = useAtomValue(providersIgnoringCheckedAtAtom(props.environmentId));
   const serverVersion = useAtomValue(
     serverEnvironment.configValueAtom(props.environmentId),
     (config) => config?.environment.serverVersion ?? null,
   );
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<ReadonlyArray<ProviderInstanceId>>([]);
-  if (props.readOnly || !canWrite || !supportsProviderOrder(serverVersion)) return null;
+  if (!canWrite || !canManageProviders || !supportsProviderOrder(serverVersion)) return null;
+  const rows = deriveProviderInstanceRows(settings, providers);
 
   return (
     <>
@@ -105,7 +107,7 @@ export function ProviderOrderButton(props: {
             variant="ghost-muted"
             aria-label={gt`Provider order`}
             onClick={() => {
-              setDraft(props.rows.map((row) => row.instanceId));
+              setDraft(rows.map((row) => row.instanceId));
               setOpen(true);
             }}
           >
@@ -121,7 +123,7 @@ export function ProviderOrderButton(props: {
       {open ? (
         <ProviderOrderDialog
           environmentId={props.environmentId}
-          rows={props.rows}
+          rows={rows}
           draft={draft}
           onDraftChange={setDraft}
           onOpenChange={setOpen}

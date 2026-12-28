@@ -36,6 +36,17 @@ import {
   useR3SidebarView,
 } from "./viewPreferences";
 
+function Choice(props: { value: string; label: string; disabled?: boolean }) {
+  return (
+    <MenuRadioItem closeOnClick disabled={props.disabled} value={props.value}>
+      <span className="flex items-center gap-3">
+        {props.label}
+        <RadioCheck />
+      </span>
+    </MenuRadioItem>
+  );
+}
+
 function RadioCheck() {
   return (
     <MenuRadioItemIndicator className="ms-auto">
@@ -173,18 +184,8 @@ export function SidebarViewMenu() {
                   void updateClientSettings({ boringSidebarEnabled: value === "folder" })
                 }
               >
-                <MenuRadioItem value="status">
-                  <span className="flex items-center gap-3">
-                    {statusLabel}
-                    <RadioCheck />
-                  </span>
-                </MenuRadioItem>
-                <MenuRadioItem value="folder">
-                  <span className="flex items-center gap-3">
-                    {projectLabel}
-                    <RadioCheck />
-                  </span>
-                </MenuRadioItem>
+                <Choice label={statusLabel} value="status" />
+                <Choice label={projectLabel} value="folder" />
               </MenuRadioGroup>
             </MenuSubPopup>
           </MenuSub>
@@ -202,12 +203,7 @@ export function SidebarViewMenu() {
                 }}
               >
                 {THREAD_SORTS.map((order) => (
-                  <MenuRadioItem key={order} value={order}>
-                    <span className="flex items-center gap-3">
-                      {sortLabels[order]}
-                      <RadioCheck />
-                    </span>
-                  </MenuRadioItem>
+                  <Choice key={order} label={sortLabels[order]} value={order} />
                 ))}
               </MenuRadioGroup>
             </MenuSubPopup>
@@ -225,12 +221,7 @@ export function SidebarViewMenu() {
                 }}
               >
                 {PROJECT_ORDERS.map((order) => (
-                  <MenuRadioItem key={order} value={order}>
-                    <span className="flex items-center gap-3">
-                      {projectOrderLabels[order]}
-                      <RadioCheck />
-                    </span>
-                  </MenuRadioItem>
+                  <Choice key={order} label={projectOrderLabels[order]} value={order} />
                 ))}
               </MenuRadioGroup>
             </MenuSubPopup>
@@ -252,16 +243,12 @@ export function SidebarViewMenu() {
                 }}
               >
                 {ROW_SIZES.map((size) => (
-                  <MenuRadioItem
+                  <Choice
                     key={size}
                     disabled={folderMode && size === "compact"}
+                    label={rowSizeLabels[size]}
                     value={size}
-                  >
-                    <span className="flex items-center gap-3">
-                      {rowSizeLabels[size]}
-                      <RadioCheck />
-                    </span>
-                  </MenuRadioItem>
+                  />
                 ))}
               </MenuRadioGroup>
             </MenuSubPopup>

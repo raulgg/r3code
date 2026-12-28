@@ -9,6 +9,9 @@ import * as EffectAcpErrors from "effect-acp/errors";
 import { normalizeModelSlug } from "@t3tools/shared/model";
 
 import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import { type GrokBridge, makeGrokBridge } from "./grokDialect.ts";
+import { makeGrokProcessSpawner } from "./grokProcess.ts";
 import { makeXAiPromptCompletionRuntime } from "./xaiAcpExtension.ts";
 
 const GROK_API_KEY_ENV = "XAI_API_KEY";
@@ -27,6 +30,8 @@ interface GrokAcpRuntimeInput extends Omit<
   readonly grokSettings: GrokAcpRuntimeGrokSettings | null | undefined;
   readonly environment?: NodeJS.ProcessEnv;
   readonly runtimeMode?: RuntimeMode;
+  /** Shared with the adapter. A one-off process, such as a probe, gets its own. */
+  readonly bridge?: GrokBridge;
 }
 
 const isSessionModelState = Schema.is(EffectAcpSchema.SessionModelState);
@@ -87,12 +92,6 @@ function resolveGrokAuthMethodId(environment: NodeJS.ProcessEnv | undefined): st
     : GROK_AUTH_METHOD_CACHED_TOKEN;
 }
 
-// Grok Ctrl+C blocks stale background wakes until the next genuine user turn.
-const GROK_ACP_CANCEL_META = { cancelTrigger: "ctrl_c" } as const;
-
-// generic silently denies Auto refusals; extension prompts without persistent command grants.
-const GROK_ACP_INITIALIZE_META = { clientType: "extension" } as const;
-
 // Only allow-edits-session is session-scoped; other allow-always choices persist project grants.
 const GROK_ALLOW_EDITS_SESSION_OPTION_ID = "allow-edits-session";
 
@@ -114,9 +113,11 @@ export function grokApprovalOptions(
   ];
 }
 
-export const makeGrokAcpRuntime = Effect.fn("GrokAcpSupport.makeGrokAcpRuntime")(function* (
-  input: GrokAcpRuntimeInput,
-) {
+export const makeGrokAcpRuntime = Effect.fn("GrokAcpSupport.makeGrokAcpRuntime")(function* ({
+  bridge = makeGrokBridge(),
+  ...input
+}: GrokAcpRuntimeInput) {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const acpContext = yield* Layer.build(
     AcpSessionRuntime.layer({
       ...input,
@@ -127,11 +128,14 @@ export const makeGrokAcpRuntime = Effect.fn("GrokAcpSupport.makeGrokAcpRuntime")
         input.runtimeMode,
       ),
       authMethodId: resolveGrokAuthMethodId(input.environment),
-      cancelMeta: { ...input.cancelMeta, ...GROK_ACP_CANCEL_META },
-      initializeMeta: GROK_ACP_INITIALIZE_META,
-      // Grok's session/load can stay unanswered after replay finishes.
-      sessionLoadReplayIdleReadiness: true,
-    }),
+    }).pipe(
+      Layer.provide(
+        Layer.succeed(
+          ChildProcessSpawner.ChildProcessSpawner,
+          makeGrokProcessSpawner(spawner, bridge),
+        ),
+      ),
+    ),
   );
   const runtime = yield* Effect.service(AcpSessionRuntime.AcpSessionRuntime).pipe(
     Effect.provide(acpContext),

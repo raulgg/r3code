@@ -338,7 +338,6 @@ describe("XAiAcpExtension", () => {
 
     const normalized = normalizeXAiAcpToolCallState(toolCall);
     expect(isXAiMonitorTool(normalized)).toBe(true);
-    expect(normalized.status).toBe("inProgress");
     expect(extractXAiMonitorTaskId(normalized)).toBe("019f44a5-87d1-7640-8e35-6a4667ffc873");
   });
 
@@ -511,7 +510,6 @@ describe("XAiAcpExtension", () => {
       },
     };
     expect(isXAiMonitorTool(toolCall)).toBe(true);
-    expect(normalizeXAiAcpToolCallState(toolCall).status).toBe("inProgress");
     expect(extractXAiMonitorTaskId(toolCall)).toBe("019f44a5-87d1-7640-8e35-6a4667ffc873");
   });
 

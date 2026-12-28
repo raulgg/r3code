@@ -1,5 +1,4 @@
 import * as Cause from "effect/Cause";
-import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -143,10 +142,6 @@ export interface AcpSessionRuntimeOptions {
   readonly onUndecodableNotification?: EffectAcpClient.AcpClientOptions["onUndecodableNotification"];
   /** Unadvertised model IDs accepted by the config option; the agent validates them. */
   readonly customModels?: ReadonlyArray<string>;
-  // R3 Code fork (see FORK.md): Grok's cancel and initialize carry their own `_meta`.
-  readonly cancelMeta?: EffectAcpSchema.CancelNotification["_meta"];
-  readonly initializeMeta?: EffectAcpSchema.InitializeRequest["_meta"];
-  readonly sessionLoadReplayIdleReadiness?: boolean;
 }
 
 export interface AcpSessionRequestLogEvent {
@@ -651,15 +646,6 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
         // load replays history, so quarantine only the loading session.
         const loadingThisSession =
           Option.isSome(gate) && notification.sessionId === gate.value.sessionId;
-        // R3 Code fork (see FORK.md): replay activity lets session/load settle once it goes quiet.
-        if (loadingThisSession && options.sessionLoadReplayIdleReadiness === true) {
-          const now = yield* Clock.currentTimeMillis;
-          yield* Ref.update(sessionLoadGateRef, (current) =>
-            Option.isSome(current)
-              ? Option.some({ ...current.value, lastActivityAtMillis: now })
-              : current,
-          );
-        }
         if (sessionUpdateIsReplay(notification)) {
           return;
         }
@@ -842,16 +828,9 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
   ): Effect.Effect<EffectAcpSchema.LoadSessionResponse, EffectAcpErrors.AcpError> =>
     sessionLoadSemaphore.withPermits(1)(
       Effect.gen(function* () {
-        const replayIdle = options.sessionLoadReplayIdleReadiness === true;
-        yield* Ref.set(
-          sessionLoadGateRef,
-          Option.some({
-            sessionId: loadPayload.sessionId,
-            ...(replayIdle ? { idleGapMillis: 2_000 } : {}),
-          }),
-        );
+        yield* Ref.set(sessionLoadGateRef, Option.some({ sessionId: loadPayload.sessionId }));
         yield* logRequest({ method: "session/load", payload: loadPayload, status: "started" });
-        const load = acp.agent.loadSession(loadPayload).pipe(
+        const response = yield* acp.agent.loadSession(loadPayload).pipe(
           Effect.timeoutOrElse({
             duration: startupRequestTimeout,
             orElse: () =>
@@ -864,42 +843,6 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
                 }),
               ),
           }),
-        );
-        const response = yield* (
-          replayIdle
-            ? Effect.gen(function* () {
-                const deferred = yield* Deferred.make<
-                  EffectAcpSchema.LoadSessionResponse,
-                  EffectAcpErrors.AcpError
-                >();
-                // Forked so an idle win leaves the request running. A failure only fails the deferred.
-                yield* load.pipe(
-                  Effect.matchCauseEffect({
-                    onSuccess: (value) => Deferred.succeed(deferred, value),
-                    onFailure: (cause) => Deferred.failCause(deferred, cause),
-                  }),
-                  Effect.forkIn(runtimeScope),
-                );
-                const idle = Effect.gen(function* () {
-                  while (true) {
-                    yield* Effect.sleep("25 millis");
-                    const current = yield* Ref.get(sessionLoadGateRef);
-                    if (Option.isNone(current)) continue;
-                    const last = current.value.lastActivityAtMillis;
-                    const gap = current.value.idleGapMillis;
-                    const now = yield* Clock.currentTimeMillis;
-                    if (last !== undefined && gap !== undefined && now - last >= gap) {
-                      const ready: EffectAcpSchema.LoadSessionResponse = {
-                        _meta: { t3SessionLoadReady: "replay_idle" },
-                      };
-                      return ready;
-                    }
-                  }
-                });
-                return yield* Effect.raceFirst(Deferred.await(deferred), idle);
-              })
-            : load
-        ).pipe(
           Effect.tap((result) =>
             logRequest({
               method: "session/load",
@@ -989,7 +932,6 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
       protocolVersion: 2,
       clientCapabilities: initializeClientCapabilities,
       clientInfo: options.clientInfo,
-      ...(options.initializeMeta === undefined ? {} : { _meta: options.initializeMeta }),
     } satisfies EffectAcpSchema.InitializeRequest;
 
     const initializeResult = yield* runLoggedRequest(
@@ -1295,7 +1237,6 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
     );
     const cancelPayload = {
       sessionId: started.sessionId,
-      ...(options.cancelMeta === undefined ? {} : { _meta: options.cancelMeta }),
     } satisfies EffectAcpSchema.CancelNotification;
     const sendCancel = (ignoreSendFailure: boolean) =>
       Effect.raceFirst(

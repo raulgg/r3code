@@ -15,9 +15,16 @@ require apps/server/src/provider/builtInDrivers.ts GrokDriver "GrokDriver is no 
 require packages/client-runtime/src/providerClients.ts grokClient "grokClient is no longer in the client registry."
 require packages/contracts/src/model.ts '"Grok Build (Legacy)"' "The Grok Build (Legacy) display name is gone."
 require packages/client-runtime/src/providerInstanceSettings.ts 'isProviderSwitchFixed = (_driver: string): boolean => false' "The Grok enable switch is locked again."
-require packages/provider-acp/src/server/AcpSessionRuntime.ts 'sessionLoadReplayIdleReadiness?: boolean' "Grok session/load no longer settles on a quiet replay."
-require packages/provider-acp/src/server/adapter.ts 'extractContextUsage?:' "Grok context usage is no longer read from session metadata."
-require packages/provider-acp/src/server/adapter.ts 'readonly requestUserInput: (' "Grok can no longer ask the user a question."
+# Grok runs on upstream's ACP adapter as shipped; Grok's quirks belong in provider-grok.
+upstream_merge="$(git log -1 --merges --format=%H --grep='^chore: merge upstream v')"
+if [[ -z "$upstream_merge" ]]; then
+  echo "::error::No 'chore: merge upstream v' merge commit in this history, so packages/provider-acp can't be compared with upstream. Fetch full history."
+  failed=1
+elif ! git diff --quiet "$upstream_merge^2" -- packages/provider-acp ||
+  [[ -n "$(git ls-files --others --exclude-standard -- packages/provider-acp)" ]]; then
+  echo "::error file=packages/provider-acp::packages/provider-acp differs from upstream $(git describe --tags --exact-match "$upstream_merge^2" 2>/dev/null || git rev-parse --short "$upstream_merge^2"). Keep it upstream's and handle Grok in packages/provider-grok (grokDialect.ts)."
+  failed=1
+fi
 require packages/shared/src/cliRelease.ts "CLI_RELEASE_REPOSITORY = \"$GITHUB_REPOSITORY\"" "Updates no longer point at $GITHUB_REPOSITORY."
 require scripts/build-desktop-artifact.ts CLI_RELEASE_REPOSITORY "The desktop update feed fallback is gone."
 require README.md "R3 Code" "README.md is upstream's again."

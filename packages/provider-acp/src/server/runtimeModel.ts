@@ -1562,8 +1562,6 @@ export function sessionUpdateIsReplay(params: EffectAcpSchema.SessionNotificatio
 export interface SessionLoadGate {
   readonly sessionId: string;
   readonly candidateConfigOptions?: ReadonlyArray<EffectAcpSchema.SessionConfigOption>;
-  readonly lastActivityAtMillis?: number;
-  readonly idleGapMillis?: number;
 }
 
 // Persisted rawPayload must not bypass cumulative output limits.

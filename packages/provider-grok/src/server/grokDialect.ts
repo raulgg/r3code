@@ -156,6 +156,12 @@ export function makeGrokBridge(planHost?: GrokPlanPathHost) {
     const update = (sessionId: string, value: JsonObject) =>
       send({ method: "session/update", params: { sessionId, update: value } });
 
+    // Another process may have replaced a session this one opened; its state is no longer ours.
+    const own = (sessionId: string) => {
+      const session = opened.get(sessionId);
+      return session !== undefined && sessions.get(sessionId) === session ? session : undefined;
+    };
+
     const open = (sessionId: string, modelId: string | undefined) => {
       const session: GrokSession = {
         turn: "idle",
@@ -188,13 +194,13 @@ export function makeGrokBridge(planHost?: GrokPlanPathHost) {
       }
       const used = tokens.get(sessionId);
       if (used === undefined || load?.sessionId === sessionId) return;
-      const modelId = sessions.get(sessionId)?.modelId;
+      const modelId = own(sessionId)?.modelId;
       const size = modelId === undefined ? undefined : contextWindows.get(modelId);
       update(sessionId, { sessionUpdate: "usage_update", used, size: size ?? 0 });
     };
 
     const capturePlan = (sessionId: string, markdown: string | undefined) => {
-      const session = sessions.get(sessionId);
+      const session = own(sessionId);
       if (session === undefined || !markdown || session.plan === markdown) return;
       session.plan = markdown;
       update(sessionId, {
@@ -214,10 +220,15 @@ export function makeGrokBridge(planHost?: GrokPlanPathHost) {
     ) => {
       const tool = background
         .values()
-        .find((candidate) => candidate.running && candidate.taskId === taskId);
+        .find(
+          (candidate) =>
+            candidate.running &&
+            candidate.taskId === taskId &&
+            startedTools.has(candidate.toolCallId),
+        );
       if (tool === undefined) return;
       tool.running = false;
-      sessions.get(tool.sessionId)?.holders.delete(tool.toolCallId);
+      own(tool.sessionId)?.holders.delete(tool.toolCallId);
       update(tool.sessionId, {
         sessionUpdate: "tool_call_update",
         toolCallId: tool.toolCallId,
@@ -263,7 +274,7 @@ export function makeGrokBridge(planHost?: GrokPlanPathHost) {
           output: "",
         });
         startedTools.add(toolCallId);
-        if (holdsTurn) sessions.get(sessionId)?.holders.add(toolCallId);
+        if (holdsTurn) own(sessionId)?.holders.add(toolCallId);
       }
       const tool = background.get(toolCallId);
       if (tool?.running) {
@@ -312,7 +323,7 @@ export function makeGrokBridge(planHost?: GrokPlanPathHost) {
         return deliver(line);
       }
       const meta = asObject(params._meta);
-      const session = sessions.get(sessionId);
+      const session = own(sessionId);
       const promptId = asString(meta?.promptId);
       if (session?.turn === "settled" && promptId !== undefined && promptId !== session.promptId) {
         session.joined = promptId;
@@ -346,7 +357,7 @@ export function makeGrokBridge(planHost?: GrokPlanPathHost) {
       });
 
     const settle = (sessionId: string, promptId: string | undefined) => {
-      const session = sessions.get(sessionId);
+      const session = own(sessionId);
       if (session?.turn === "prompting" && promptId === session.promptId) session.turn = "settled";
     };
 
@@ -371,7 +382,7 @@ export function makeGrokBridge(planHost?: GrokPlanPathHost) {
           if (!failed && sessionId !== undefined) open(sessionId, learnModels(result?.models));
           break;
         case "session/set_model": {
-          const session = sessionId === undefined ? undefined : sessions.get(sessionId);
+          const session = sessionId === undefined ? undefined : own(sessionId);
           if (!failed && session !== undefined) session.modelId = asString(request.params.modelId);
           break;
         }
@@ -391,7 +402,7 @@ export function makeGrokBridge(planHost?: GrokPlanPathHost) {
       const outer = asObject(message.params);
       const params = asObject(outer?.params) ?? outer ?? {};
       const sessionId = asString(params.sessionId);
-      const session = sessionId === undefined ? undefined : sessions.get(sessionId);
+      const session = sessionId === undefined ? undefined : own(sessionId);
       const value = asObject(params.update);
 
       if (method === "ask_user_question" && message.id != null) {
@@ -461,7 +472,7 @@ export function makeGrokBridge(planHost?: GrokPlanPathHost) {
     const waitsForTurnEnd = (message: JsonRpcMessage): GrokSession | undefined => {
       const outer = asObject(message.params);
       const params = asObject(outer?.params) ?? outer;
-      const session = sessions.get(asString(params?.sessionId) ?? "");
+      const session = own(asString(params?.sessionId) ?? "");
       if (session?.turn !== "settled" || session.holders.size > 0) return undefined;
       if (message.id != null) return session.held.length > 0 ? session : undefined;
       const value = asObject(params?.update);
@@ -495,9 +506,10 @@ export function makeGrokBridge(planHost?: GrokPlanPathHost) {
       if (asObject(params?._meta)?.isReplay === true) return deliver(line);
       const session = waitsForTurnEnd(message);
       if (session !== undefined) {
-        if (session.held.length === 0) {
+        const batch = session.held;
+        if (batch.length === 0) {
           schedule(HOLD_LIMIT_MILLIS, () => {
-            if (session.held.length > 0) session.release();
+            if (session.held === batch) session.release();
           });
         }
         session.held.push(line);
@@ -545,7 +557,7 @@ export function makeGrokBridge(planHost?: GrokPlanPathHost) {
           }
           return line;
         case "session/prompt": {
-          const session = sessionId === undefined ? undefined : sessions.get(sessionId);
+          const session = sessionId === undefined ? undefined : own(sessionId);
           if (session !== undefined) {
             session.release();
             session.turn = "prompting";

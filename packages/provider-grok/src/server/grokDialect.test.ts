@@ -227,6 +227,17 @@ describe("background work", () => {
     expect(updatesOf(advance(1))).toMatchObject([{ content: { text: "Hello again." } }]);
   });
 
+  it("holds a later wake for its own full wait", () => {
+    const { advance, bridge, prompt, update } = connect();
+    prompt("t3-1")();
+    update(text("First wake."), { promptId: WAKE });
+    bridge.turnEnded(SESSION);
+    expect(advance(9_000)).toHaveLength(1);
+    prompt("t3-2")();
+    expect(update(text("Second wake."), { promptId: `${WAKE}-2` })).toEqual([]);
+    expect(advance(1_000)).toEqual([]);
+  });
+
   it("shows replies to a monitor in the turn the monitor keeps open", () => {
     const { bridge, notify, prompt, update } = connect();
     const answer = prompt("t3-1");
@@ -445,4 +456,13 @@ describe("handshake and loading", () => {
     ).toEqual([{ ...shellStarted, toolCallId: "old" }]);
     expect(bridge.isBackgroundTool("old")).toBe(false);
   });
+});
+
+it("ignores what a replaced process still says about the session", () => {
+  const { bridge, grok, reconnect } = connect();
+  const replacement = reconnect();
+  replacement.t3({ id: "load", method: "session/load", params: { sessionId: SESSION } });
+  replacement.grok({ id: "load", result: {} });
+  grok({ method: "_x.ai/queue/changed", params: { sessionId: SESSION, runningPromptId: WAKE } });
+  expect(bridge.hasPendingReply(SESSION)).toBe(false);
 });

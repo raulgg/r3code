@@ -74,14 +74,6 @@ export function xAiPromptCompleteFromSessionUpdate(
   };
 }
 
-/** Background command wakes use their own task-completed-* prompt IDs. */
-export function isXAiTaskCompletedWakeNotification(
-  notification: EffectAcpSchema.SessionNotification,
-): boolean {
-  const promptId = notification._meta?.promptId;
-  return typeof promptId === "string" && promptId.startsWith(XAI_TASK_COMPLETED_PROMPT_ID_PREFIX);
-}
-
 interface PendingXAiPromptCompletion {
   readonly sessionId: string;
   readonly promptId: string;
@@ -260,7 +252,7 @@ export function isXAiMonitorTool(toolCall: AcpToolCallState): boolean {
  * BackgroundTaskStarted completes the tool call while the shell process still runs.
  * The task ends on a completion notification or completed TaskOutput for its task id.
  */
-export function xAiBackgroundShellTaskId(toolCall: AcpToolCallState): string | undefined {
+function xAiBackgroundShellTaskId(toolCall: AcpToolCallState): string | undefined {
   const rawOutput = unknownRecord(toolCall.data.rawOutput);
   return nonEmptyString(rawOutput?.type) === "BackgroundTaskStarted"
     ? nonEmptyString(rawOutput?.task_id)
@@ -376,7 +368,7 @@ export function extractXAiKilledBackgroundTasks(toolCall: AcpToolCallState): Rea
   }));
 }
 
-const XAiTaskLifecycleNotification = Schema.Struct({
+export const XAiTaskLifecycleNotification = Schema.Struct({
   sessionId: Schema.String,
   update: Schema.Struct({
     sessionUpdate: Schema.String,
@@ -460,26 +452,6 @@ export function xAiBackgroundTaskLifecycleMutation(
     ...(report === undefined ? {} : { report }),
   };
 }
-
-/** Track both x.ai/task_* and legacy _x.ai/task_*; background tasks can survive cancellation. */
-export const registerXAiBackgroundTaskTracking = (
-  runtime: Pick<AcpSessionRuntime.AcpSessionRuntime["Service"], "handleExtNotification">,
-  apply: (mutation: XAiBackgroundTaskLifecycleMutation) => Effect.Effect<void>,
-): Effect.Effect<void, EffectAcpErrors.AcpError> =>
-  Effect.forEach(
-    [
-      ["x.ai/task_backgrounded", "running"],
-      ["_x.ai/task_backgrounded", "running"],
-      ["x.ai/task_completed", "completed"],
-      ["_x.ai/task_completed", "completed"],
-    ] as const,
-    ([method, status]) =>
-      runtime.handleExtNotification(method, XAiTaskLifecycleNotification, (notification) => {
-        const mutation = xAiBackgroundTaskLifecycleMutation(notification, status);
-        return mutation === null ? Effect.void : apply(mutation);
-      }),
-    { discard: true },
-  );
 
 /** Sent on the parent session; will_wake means a subagent-completed-<id> turn follows. */
 export interface XAiSubagentFinishedNotice {
@@ -615,6 +587,8 @@ export function normalizeXAiAcpToolCallState(incoming: AcpToolCallState): AcpToo
 
   const rawOutput = unknownRecord(withTitle.data.rawOutput);
   const outputType = nonEmptyString(rawOutput?.type)?.toLowerCase();
+  // The end of background work, which `grokDialect.ts` reports with its final status.
+  if (rawOutput?.completed === true) return withTitle;
   const reportedRunning = withTitle.status === "inProgress" || withTitle.status === "pending";
   if (outputType === "bash" && !reportedRunning) {
     // Keep exit-code keys aligned with adapter commandExitCode.
@@ -630,19 +604,6 @@ export function normalizeXAiAcpToolCallState(incoming: AcpToolCallState): AcpToo
         status: exitCode === 0 ? "completed" : "failed",
       };
     }
-  }
-  if (xAiBackgroundShellTaskId(withTitle) !== undefined) {
-    return { ...withTitle, status: "inProgress" };
-  }
-  if (!isXAiMonitorTool(withTitle)) {
-    return withTitle;
-  }
-  if (outputType === "monitor") {
-    return { ...withTitle, status: "inProgress" };
-  }
-  const output = xAiToolOutputText(withTitle);
-  if (withTitle.status === "completed" && isXAiMonitorStartAck(output)) {
-    return { ...withTitle, status: "inProgress" };
   }
   return withTitle;
 }
@@ -1163,27 +1124,17 @@ export function extractXAiAskUserQuestions(
   }));
 }
 
-export function extractXAiAskUserQuestionIdentity(params: XAiAskUserQuestionRequest): {
-  readonly sessionId: string;
-  readonly toolCallId: string;
-} {
-  const unwrapped = unwrapAskUserQuestionParams(params);
-  return {
-    sessionId: unwrapped.sessionId,
-    toolCallId: unwrapped.toolCallId,
-  };
-}
-
-interface XAiAskUserQuestionAnnotation {
+type XAiAskUserQuestionAnnotation = {
   readonly preview?: string;
   readonly notes?: string;
-}
+};
 
-interface XAiAskUserQuestionAcceptedResponse {
+// A type, not an interface: it travels as JSON in a standard response's `_meta`.
+type XAiAskUserQuestionAcceptedResponse = {
   readonly outcome: "accepted";
   readonly answers: Record<string, ReadonlyArray<string>>;
   readonly annotations?: Record<string, XAiAskUserQuestionAnnotation>;
-}
+};
 
 interface XAiAskUserQuestionCancelledResponse {
   readonly outcome: "cancelled";

@@ -5,8 +5,14 @@ import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 
 import { grokAutoBlockedCommandInput } from "./grok_auto_blocked_command/input.ts";
 import { assertGrokAutoBlockedCommandOutput } from "./grok_auto_blocked_command/output.ts";
+import { grokBackgroundBashInput } from "./grok_background_bash/input.ts";
+import { assertGrokBackgroundBashOutput } from "./grok_background_bash/output.ts";
+import { grokBackgroundBashFastWakeInput } from "./grok_background_bash_fast_wake/input.ts";
+import { assertGrokBackgroundBashFastWakeOutput } from "./grok_background_bash_fast_wake/output.ts";
 import { grokBackgroundSubagentInput } from "./grok_background_subagent/input.ts";
 import { assertGrokBackgroundSubagentOutput } from "./grok_background_subagent/output.ts";
+import { grokMonitorInput } from "./grok_monitor/input.ts";
+import { assertGrokMonitorOutput } from "./grok_monitor/output.ts";
 import { grokPromptErrorInput } from "./grok_prompt_error/input.ts";
 import { assertGrokPromptErrorOutput } from "./grok_prompt_error/output.ts";
 import { grokSubagentLineageInput } from "./grok_subagent_lineage/input.ts";
@@ -111,11 +117,26 @@ export const GROK_REPLAY_FIXTURES: ReadonlyArray<GrokReplayFixture> = [
     fast,
   ),
   recorded(
+    "grok_background_bash",
+    own("grok_background_bash"),
+    grokBackgroundBashInput,
+    assertGrokBackgroundBashOutput,
+    fast,
+  ),
+  recorded(
+    "grok_background_bash_fast_wake",
+    own("grok_background_bash_fast_wake"),
+    grokBackgroundBashFastWakeInput,
+    assertGrokBackgroundBashFastWakeOutput,
+    fast,
+  ),
+  recorded(
     "grok_background_subagent",
     own("grok_background_subagent"),
     grokBackgroundSubagentInput,
     assertGrokBackgroundSubagentOutput,
   ),
+  recorded("grok_monitor", own("grok_monitor"), grokMonitorInput, assertGrokMonitorOutput),
   recorded(
     "grok_prompt_error",
     own("grok_prompt_error"),

@@ -32,6 +32,7 @@ import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter"
 import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
 import { GrokSettings } from "../settings.ts";
 import { makeGrokAcpAdapterFlavor, makeGrokAdapterV2 } from "./adapter.ts";
+import { makeGrokBridge } from "./grokDialect.ts";
 
 const layerTest = Layer.mergeAll(
   NodeServices.layer,
@@ -278,7 +279,7 @@ it.effect("a steer reaches Grok as an interjection that carries its images", () 
       { makeRuntime: () => Effect.never } as unknown as Parameters<
         typeof makeGrokAcpAdapterFlavor
       >[0],
-      "/home/ada",
+      makeGrokBridge(),
     ).steering!;
     const image = { type: "image", data: "aGk=", mimeType: "image/png" } as const;
 

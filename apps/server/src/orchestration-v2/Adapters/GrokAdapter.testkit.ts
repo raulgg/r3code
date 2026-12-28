@@ -6,7 +6,7 @@ import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import { GrokSettings } from "@t3tools/provider-grok/settings";
-import { GROK_PROVIDER, makeGrokAdapterV2 } from "@t3tools/provider-grok/testing";
+import { GROK_PROVIDER, GROK_SHELL_HOLD, makeGrokAdapterV2 } from "@t3tools/provider-grok/testing";
 import type { ProviderReplayGate } from "@t3tools/provider-testing/replayGate";
 import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -126,7 +126,7 @@ function layerGrokProviderAdapterRegistryReplay(
                 onDeferredFinalizeScheduled: (debounce) =>
                   Effect.sync(() => replayGate.recordFinishArmed(debounce)),
                 afterPromptSettledWithBackgroundWork: () =>
-                  Effect.sync(() => replayGate.recordFinishArmed("250 millis")),
+                  Effect.sync(() => replayGate.recordFinishArmed(GROK_SHELL_HOLD)),
               },
             }),
       }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, replaySpawner));

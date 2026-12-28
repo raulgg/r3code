@@ -7,6 +7,7 @@ cd "$(git rev-parse --show-toplevel)"
 # `vp run --filter` skips those without failing.
 vp exec effect-tsgo vp check --no-fmt --no-lint apps/server apps/web apps/desktop packages scripts
 vp run --filter @t3tools/provider-grok test
+(cd apps/server && vp test run replays/Grok.replay.test.ts)
 (cd packages/shared && vp test run src/r3Release.test.ts)
 node --test .github/r3/stamp-changelog.test.mjs
 (cd apps/web && vp test run src/providerOrder.test.ts)

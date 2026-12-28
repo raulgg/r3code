@@ -88,7 +88,8 @@ git fetch upstream --tags
 node .github/r3/merge-upstream.mjs merge vX.Y.Z
 node .github/r3/merge-upstream.mjs lockfile
 vp i
-(cd packages/provider-grok && vp run typecheck && vp run test)
+bash .github/r3/check-fork.sh
+bash .github/r3/test-fork.sh
 vp run check:changed HEAD^1
 ```
 

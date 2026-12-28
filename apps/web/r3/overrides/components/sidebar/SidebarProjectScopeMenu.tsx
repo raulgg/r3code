@@ -460,7 +460,9 @@ export const SidebarProjectScopeMenu: typeof Upstream.SidebarProjectScopeMenu = 
                   >
                     <span className={ROW_SLOT} />
                     <FolderPlusIcon className="size-4 shrink-0" />
-                    <span className="min-w-0 truncate text-sm">{label}</span>
+                    <span dir="auto" className="min-w-0 truncate text-sm">
+                      {label}
+                    </span>
                     {/* Keeps "Add project" as tall as the project rows. */}
                     <span className={cn("ml-auto", ROW_SLOT)} />
                   </ComboboxItem>

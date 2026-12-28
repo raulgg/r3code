@@ -13,15 +13,17 @@ export * from "~/components/chat/ProviderModelPicker";
 const noSettingsAtom = Atom.make<ServerSettings | null>(null);
 
 /** Lists providers in the saved order. */
-export const ProviderModelPicker: typeof Upstream.ProviderModelPicker = memo(function ProviderModelPicker(props) {
-  const { environmentId, instanceEntries } = props;
-  const settings = useAtomValue(
-    environmentId ? serverEnvironment.settingsValueAtom(environmentId) : noSettingsAtom,
-  );
-  return (
-    <Upstream.ProviderModelPicker
-      {...props}
-      instanceEntries={orderProviderInstancesForDisplay(instanceEntries, settings?.providerOrder)}
-    />
-  );
-});
+export const ProviderModelPicker: typeof Upstream.ProviderModelPicker = memo(
+  function ProviderModelPicker(props) {
+    const { environmentId, instanceEntries } = props;
+    const settings = useAtomValue(
+      environmentId ? serverEnvironment.settingsValueAtom(environmentId) : noSettingsAtom,
+    );
+    return (
+      <Upstream.ProviderModelPicker
+        {...props}
+        instanceEntries={orderProviderInstancesForDisplay(instanceEntries, settings?.providerOrder)}
+      />
+    );
+  },
+);

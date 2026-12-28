@@ -5,7 +5,7 @@ import { orderProviderInstancesForDisplay } from "../../../providerOrder";
 
 /** The @ menu lists models in the saved provider order. */
 export const useComposerMenuItems: typeof Upstream.useComposerMenuItems = (input) => {
-  const { providerOrder } = useEnvironmentSettings(input.environmentId);
+  const providerOrder = useEnvironmentSettings(input.environmentId, (s) => s.providerOrder);
   const { instanceEntries, modelOptionsByInstance } = input.modelMentions;
   return Upstream.useComposerMenuItems({
     ...input,

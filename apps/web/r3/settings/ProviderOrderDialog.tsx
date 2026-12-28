@@ -11,7 +11,7 @@ import { restrictToParentElement, restrictToVerticalAxis } from "@dnd-kit/modifi
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useAtomValue } from "@effect/atom-react";
-import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import { AuthProvidersManageScope, AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
   ProviderDriverKind,
@@ -85,6 +85,8 @@ function visibleOrder(
 export function ProviderOrderButton(props: { readonly environmentId: EnvironmentId }) {
   const gt = useGT();
   const canWrite = useEnvironmentScope(props.environmentId, AuthSettingsWriteScope);
+  // Without it Settings → Providers is read-only, and the button stays hidden there.
+  const canManageProviders = useEnvironmentScope(props.environmentId, AuthProvidersManageScope);
   const settings = useEnvironmentSettings(props.environmentId);
   const providers = useAtomValue(providersIgnoringCheckedAtAtom(props.environmentId));
   const serverVersion = useAtomValue(
@@ -93,7 +95,7 @@ export function ProviderOrderButton(props: { readonly environmentId: Environment
   );
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<ReadonlyArray<ProviderInstanceId>>([]);
-  if (!canWrite || !supportsProviderOrder(serverVersion)) return null;
+  if (!canWrite || !canManageProviders || !supportsProviderOrder(serverVersion)) return null;
   const rows = deriveProviderInstanceRows(settings, providers);
 
   return (
